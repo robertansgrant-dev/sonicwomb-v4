@@ -26,7 +26,7 @@ app.use(cors({
 app.use(express.json({ limit: '1mb' }));
 
 // Serve audio files
-const UPLOADS_DIR = path.join(__dirname, 'uploads');
+const UPLOADS_DIR = process.env.DATA_DIR ? require('path').join(process.env.DATA_DIR, 'uploads') : path.join(__dirname, 'uploads');
 app.use('/api/audio', express.static(UPLOADS_DIR, {
   setHeaders: (res) => {
     res.set('Accept-Ranges', 'bytes');
@@ -71,6 +71,6 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: err.message || 'Internal server error' });
 });
 
-app.listen(PORT, () => {
-  console.log(`SonicWomb server running on http://localhost:${PORT}`);
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`SonicWomb server running on http://0.0.0.0:${PORT}`);
 });
