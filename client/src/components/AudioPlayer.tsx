@@ -43,7 +43,7 @@ export default function AudioPlayer({ mix, onClose }: Props) {
     img.src = '/cropped-womb.png';
   }, []);
 
-  const setupAudio = useCallback(() => {
+  const setupAudio = useCallback(async () => {
     const audio = audioRef.current;
     if (!audio || ctxRef.current) return;
 
@@ -59,6 +59,8 @@ export default function AudioPlayer({ mix, onClose }: Props) {
     ctxRef.current = audioCtx;
     analyserRef.current = analyser;
     sourceRef.current = source;
+
+    await audioCtx.resume();
   }, []);
 
   const drawFrame = useCallback(() => {
@@ -85,10 +87,8 @@ export default function AudioPlayer({ mix, onClose }: Props) {
     const audio = audioRef.current;
     if (!audio) return;
 
-    if (!ctxRef.current) setupAudio();
-    if (ctxRef.current?.state === 'suspended') {
-      await ctxRef.current.resume();
-    }
+    if (!ctxRef.current) await setupAudio();
+    await ctxRef.current?.resume();
 
     if (audio.paused) {
       await audio.play();
@@ -209,6 +209,7 @@ export default function AudioPlayer({ mix, onClose }: Props) {
       <audio
         ref={audioRef}
         src={getAudioUrl(mix.filename)}
+        crossOrigin="anonymous"
         preload="metadata"
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => {
