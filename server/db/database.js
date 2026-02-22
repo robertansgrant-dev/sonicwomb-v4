@@ -2,7 +2,7 @@ const Database = require('better-sqlite3');
 const path = require('path');
 const fs = require('fs');
 
-const DB_DIR = path.join(__dirname);
+const DB_DIR = process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'db') : path.join(__dirname);
 const DB_PATH = path.join(DB_DIR, 'sonicwomb.db');
 
 if (!fs.existsSync(DB_DIR)) {
