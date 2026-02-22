@@ -1,5 +1,5 @@
-import { useState, useCallback } from 'react';
-import { updateMix } from '../utils/api';
+import { useState, useCallback, useRef } from 'react';
+import { updateMix, replaceFile } from '../utils/api';
 import type { Mix } from '../types';
 import { GENRES } from '../types';
 
@@ -17,6 +17,44 @@ export default function EditMixModal({ mix, onSaved, onClose }: Props) {
   const [tracklist, setTracklist] = useState(mix.tracklist ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [newFile, setNewFile] = useState<File | null>(null);
+  const [fileProgress, setFileProgress] = useState<number | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [fileSuccess, setFileSuccess] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] ?? null;
+    if (!f) return;
+    const ext = f.name.split('.').pop()?.toLowerCase();
+    if (ext !== 'flac' && ext !== 'mp3') {
+      setFileError('Only .flac or .mp3 files are accepted.');
+      setNewFile(null);
+      return;
+    }
+    setFileError(null);
+    setFileSuccess(false);
+    setNewFile(f);
+  }, []);
+
+  const handleReplaceFile = useCallback(async () => {
+    if (!newFile) return;
+    setFileError(null);
+    setFileSuccess(false);
+    setFileProgress(0);
+    const fd = new FormData();
+    fd.append('file', newFile);
+    try {
+      await replaceFile(mix.id, fd, setFileProgress);
+      setFileSuccess(true);
+      setNewFile(null);
+      setFileProgress(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (err) {
+      setFileError(err instanceof Error ? err.message : 'Replace failed');
+      setFileProgress(null);
+    }
+  }, [mix.id, newFile]);
 
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
@@ -128,6 +166,44 @@ export default function EditMixModal({ mix, onSaved, onClose }: Props) {
             disabled={saving}
             className="input-field resize-none"
           />
+        </div>
+
+        {/* Replace audio file */}
+        <div className="flex flex-col gap-2 border-t border-white/10 pt-4">
+          <label className="text-xs text-gray-400 uppercase tracking-wider">Replace Audio File</label>
+          <p className="text-xs text-gray-500">Current: {mix.filename}</p>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".flac,.mp3,audio/flac,audio/x-flac,audio/mpeg"
+            onChange={handleFileChange}
+            disabled={fileProgress !== null}
+            className="text-sm text-gray-300 file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:bg-cyan-400/10 file:text-cyan-400 hover:file:bg-cyan-400/20 file:cursor-pointer cursor-pointer"
+          />
+          {newFile && (
+            <p className="text-xs text-gray-500">{newFile.name} ({(newFile.size / 1024 / 1024).toFixed(1)} MB)</p>
+          )}
+          {fileProgress !== null && (
+            <div className="flex flex-col gap-1">
+              <div className="w-full bg-gray-800 rounded-full h-2 overflow-hidden">
+                <div className="h-2 rounded-full bg-cyan-400 transition-all duration-200" style={{ width: `${fileProgress}%` }} />
+              </div>
+              <p className="text-xs text-gray-400 text-center">{fileProgress}% uploaded</p>
+            </div>
+          )}
+          {fileError && <p className="text-red-400 text-xs">{fileError}</p>}
+          {fileSuccess && <p className="text-green-400 text-xs">File replaced successfully!</p>}
+          {newFile && fileProgress === null && (
+            <button
+              type="button"
+              onClick={handleReplaceFile}
+              className="py-1.5 px-3 rounded text-sm font-semibold transition-colors
+                bg-cyan-400/10 border border-cyan-400 text-cyan-400
+                hover:bg-cyan-400 hover:text-black self-start"
+            >
+              Upload New File
+            </button>
+          )}
         </div>
 
         {error && <p className="text-red-400 text-sm">{error}</p>}

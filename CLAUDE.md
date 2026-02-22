@@ -26,7 +26,7 @@ Monorepo with two sub-packages:
 ## Key Directories
 
 ```
-SonicwombV2/
+SonicwombV3/
 ├── client/
 │   └── src/
 │       ├── components/     # Reusable UI components
@@ -78,10 +78,40 @@ Copy from `.env.example` if present.
 
 ## Deployment
 
-- **Frontend**: Vercel (root dir: `client/`, output: `dist/`)
-  - Set `VITE_API_BASE=<railway-url>` env var
-- **Backend**: Railway (root dir: `server/`)
-  - Set `ADMIN_PASSWORD`, `SECRET_KEY`, `PORT`, `NODE_ENV=production`, `CLIENT_ORIGIN=<vercel-url>`
+### Live URLs
+- **Frontend**: https://sonicwomb.com (also https://www.sonicwomb.com)
+- **Backend**: https://sonicwomb-api.fly.dev
+
+### Frontend — Vercel
+- Project: `sonicwomb` under `robertansgrant-8599s-projects`
+- Root dir: `client/`, output: `dist/`
+- Custom domain: `sonicwomb.com` via GoDaddy DNS
+  - A record: `@` → `76.76.21.21`
+  - CNAME: `www` → `cname.vercel-dns.com`
+- Env var: `VITE_API_BASE=https://sonicwomb-api.fly.dev/api`
+
+### Backend — Fly.io
+- App name: `sonicwomb-api`, region: `lhr` (London)
+- Docker-based deploy from `server/` directory
+- Persistent volume: `sonicwomb_data` mounted at `/data` (3GB)
+  - SQLite DB stored at `/data/db/sonicwomb.db`
+  - FLAC uploads stored at `/data/uploads/`
+- Env vars set in `server/fly.toml`: `PORT=3001`, `NODE_ENV=production`, `DATA_DIR=/data`
+- Secrets (set via `flyctl secrets set`): `ADMIN_PASSWORD`, `SECRET_KEY`, `CLIENT_ORIGIN`
+  - `CLIENT_ORIGIN` must include both origins: `https://sonicwomb.com,https://www.sonicwomb.com`
+
+### Redeploy Backend
+```bash
+# From server/ directory
+C:\Users\Robbie\.fly\bin\flyctl.exe deploy --app sonicwomb-api
+```
+
+### Fly.io Secrets
+```bash
+# View/update secrets
+C:\Users\Robbie\.fly\bin\flyctl.exe secrets set KEY=value --app sonicwomb-api
+C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
+```
 
 ## Coding Conventions
 
@@ -91,10 +121,10 @@ Copy from `.env.example` if present.
 - Tailwind utility classes for styling — avoid custom CSS unless necessary
 - Keep audio/canvas logic in dedicated components, not pages
 
-## SonicwombV2 Summary
+## SonicwombV3 Summary
 
-- **Date completed**: 2026-02-21
-- **Project state**: Complete DJ mix library — fully functional
+- **Date deployed**: 2026-02-22
+- **Project state**: Fully deployed and live at sonicwomb.com
 - **Key features implemented**:
   - FLAC audio playback via HTML5 Audio + Web Audio API
   - Live waveform visualisation on HTML5 Canvas
@@ -105,4 +135,5 @@ Copy from `.env.example` if present.
   - Admin panel with upload, edit, delete (JWT auth)
   - Colour-cycling animations on key UI elements
 - **Tech stack**: React 18 + TypeScript + Vite + Tailwind CSS (client), Node.js + Express + better-sqlite3 (server)
-- **Migrated to**: SonicwombV3
+- **Hosting**: Vercel (frontend) + Fly.io (backend + persistent volume)
+- **Migrated from**: SonicwombV2

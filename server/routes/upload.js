@@ -28,10 +28,12 @@ const upload = multer({
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     const mime = file.mimetype;
-    if (ext === '.flac' || mime === 'audio/flac' || mime === 'audio/x-flac') {
+    const validExt = ['.flac', '.mp3'].includes(ext);
+    const validMime = ['audio/flac', 'audio/x-flac', 'audio/mpeg', 'audio/mp3'].includes(mime);
+    if (validExt || validMime) {
       cb(null, true);
     } else {
-      cb(new Error('Only FLAC files are allowed'));
+      cb(new Error('Only FLAC and MP3 files are allowed'));
     }
   },
 });
@@ -75,6 +77,35 @@ router.post('/', auth, upload.single('file'), (req, res) => {
     console.error('Error saving mix:', err);
     if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
     res.status(500).json({ error: 'Failed to save mix' });
+  }
+});
+
+// PATCH /api/mixes/:id/file — replace audio file
+router.patch('/:id/file', auth, upload.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+
+  const { id } = req.params;
+  try {
+    const mix = db.prepare('SELECT filepath FROM mixes WHERE id = ?').get(id);
+    if (!mix) {
+      fs.unlinkSync(req.file.path);
+      return res.status(404).json({ error: 'Mix not found' });
+    }
+
+    if (fs.existsSync(mix.filepath)) fs.unlinkSync(mix.filepath);
+
+    db.prepare('UPDATE mixes SET filename = ?, filepath = ? WHERE id = ?')
+      .run(req.file.filename, req.file.path, id);
+
+    const updated = db.prepare(
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count FROM mixes WHERE id = ?'
+    ).get(id);
+
+    res.json(updated);
+  } catch (err) {
+    console.error('Error replacing file:', err);
+    if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+    res.status(500).json({ error: 'Failed to replace file' });
   }
 });
 

@@ -23,8 +23,8 @@ export default function AdminPanel({ onUploaded }: Props) {
     const f = e.target.files?.[0] ?? null;
     if (!f) return;
     const ext = f.name.split('.').pop()?.toLowerCase();
-    if (ext !== 'flac') {
-      setError('Only .flac files are accepted.');
+    if (ext !== 'flac' && ext !== 'mp3') {
+      setError('Only .flac or .mp3 files are accepted.');
       setFile(null);
       return;
     }
@@ -40,7 +40,7 @@ export default function AdminPanel({ onUploaded }: Props) {
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!file) return setError('Please select a FLAC file.');
+      if (!file) return setError('Please select a FLAC or MP3 file.');
       if (!title.trim()) return setError('Title is required.');
       if (!date.trim()) return setError('Date is required.');
 
@@ -84,11 +84,11 @@ export default function AdminPanel({ onUploaded }: Props) {
 
       {/* File */}
       <div className="flex flex-col gap-1">
-        <label className="text-xs text-gray-400 uppercase tracking-wider">FLAC File *</label>
+        <label className="text-xs text-gray-400 uppercase tracking-wider">Audio File (FLAC or MP3) *</label>
         <input
           ref={fileInputRef}
           type="file"
-          accept=".flac,audio/flac,audio/x-flac"
+          accept=".flac,.mp3,audio/flac,audio/x-flac,audio/mpeg"
           onChange={handleFileChange}
           disabled={uploading}
           className="text-sm text-gray-300 file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:bg-cyan-400/10 file:text-cyan-400 hover:file:bg-cyan-400/20 file:cursor-pointer cursor-pointer"

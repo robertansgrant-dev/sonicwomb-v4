@@ -100,6 +100,45 @@ export async function incrementPlayCount(id: number): Promise<void> {
   await fetch(`${BASE}/mixes/${id}/play`, { method: 'POST' });
 }
 
+export async function replaceFile(
+  id: number,
+  formData: FormData,
+  onProgress?: (pct: number) => void
+): Promise<Mix> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PATCH', `${BASE}/mixes/${id}/file`);
+    const token = getToken();
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+    xhr.upload.addEventListener('progress', (e) => {
+      if (e.lengthComputable && onProgress) {
+        onProgress(Math.round((e.loaded / e.total) * 100));
+      }
+    });
+
+    xhr.addEventListener('load', () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText));
+        } catch {
+          reject(new Error('Invalid response'));
+        }
+      } else {
+        try {
+          const err = JSON.parse(xhr.responseText);
+          reject(new Error(err.error || `Replace failed (${xhr.status})`));
+        } catch {
+          reject(new Error(`Replace failed (${xhr.status})`));
+        }
+      }
+    });
+
+    xhr.addEventListener('error', () => reject(new Error('Network error')));
+    xhr.send(formData);
+  });
+}
+
 export function getAudioUrl(filename: string): string {
   return `${BASE}/audio/${encodeURIComponent(filename)}`;
 }
