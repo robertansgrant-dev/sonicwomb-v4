@@ -1,0 +1,222 @@
+import { useEffect, useRef, useState, useCallback } from 'react';
+import { drawWaveform, formatTime } from '../utils/waveform';
+import type { Mix } from '../types';
+import { getAudioUrl } from '../utils/api';
+
+interface Props {
+  mix: Mix;
+  onClose: () => void;
+}
+
+export default function AudioPlayer({ mix, onClose }: Props) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const ctxRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef<number>(0);
+
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(1.0);
+  const [wombSrc, setWombSrc] = useState<string | null>(null);
+
+  // Process womb image: map pixel brightness → alpha so black becomes transparent
+  useEffect(() => {
+    const img = new Image();
+    img.onload = () => {
+      const off = document.createElement('canvas');
+      off.width = img.width;
+      off.height = img.height;
+      const offCtx = off.getContext('2d')!;
+      offCtx.drawImage(img, 0, 0);
+      const imageData = offCtx.getImageData(0, 0, img.width, img.height);
+      const d = imageData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        // alpha = average brightness — black → 0 (transparent), white → 255 (opaque)
+        d[i + 3] = Math.round((d[i] + d[i + 1] + d[i + 2]) / 3);
+      }
+      offCtx.putImageData(imageData, 0, 0);
+      setWombSrc(off.toDataURL());
+    };
+    img.src = '/cropped-womb.png';
+  }, []);
+
+  const setupAudio = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || ctxRef.current) return;
+
+    const audioCtx = new AudioContext();
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.8;
+
+    const source = audioCtx.createMediaElementSource(audio);
+    source.connect(analyser);
+    analyser.connect(audioCtx.destination);
+
+    ctxRef.current = audioCtx;
+    analyserRef.current = analyser;
+    sourceRef.current = source;
+  }, []);
+
+  const drawFrame = useCallback(() => {
+    const canvas = canvasRef.current;
+    const analyser = analyserRef.current;
+    if (!canvas || !analyser) return;
+
+    drawWaveform(canvas, analyser, playing);
+    rafRef.current = requestAnimationFrame(drawFrame);
+  }, [playing]);
+
+  useEffect(() => {
+    rafRef.current = requestAnimationFrame(drawFrame);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [drawFrame]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.volume = volume;
+  }, [volume]);
+
+  const togglePlay = useCallback(async () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    if (!ctxRef.current) setupAudio();
+    if (ctxRef.current?.state === 'suspended') {
+      await ctxRef.current.resume();
+    }
+
+    if (audio.paused) {
+      await audio.play();
+      setPlaying(true);
+    } else {
+      audio.pause();
+      setPlaying(false);
+    }
+  }, [setupAudio]);
+
+  const handleSeek = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const t = parseFloat(e.target.value);
+    audio.currentTime = t;
+    setCurrentTime(t);
+  }, []);
+
+  const skip = useCallback((seconds: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const next = Math.max(0, Math.min(audio.duration || 0, audio.currentTime + seconds));
+    audio.currentTime = next;
+    setCurrentTime(next);
+  }, []);
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('player-open'));
+    return () => {
+      window.dispatchEvent(new CustomEvent('player-close'));
+      ctxRef.current?.close();
+      cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  return (
+    <div className="glass fixed bottom-0 left-0 right-0 z-50 flex items-center px-3 gap-3" style={{ height: 193, position: 'fixed' }}>
+      {/* Womb image — centred against the full panel height */}
+      {wombSrc && (
+        <img
+          src={wombSrc}
+          alt=""
+          className="w-auto object-contain pointer-events-none flex-shrink-0"
+          style={{ maxHeight: 150 }}
+        />
+      )}
+
+      {/* Waveform + seek + info — centred against the full panel height */}
+      {/* Signal line — shortened on the right */}
+      <div className="relative flex-1 min-w-0" style={{ alignSelf: 'stretch', marginLeft: -20, marginRight: 198 }}>
+        <canvas
+          ref={canvasRef}
+          width={800}
+          height={193}
+          className="w-full h-full rounded block"
+        />
+        <input
+          type="range"
+          min={0}
+          max={duration || 0}
+          step={0.5}
+          value={currentTime}
+          onChange={handleSeek}
+          className="absolute inset-x-0 top-1/2 -translate-y-1/2 w-full accent-cyan-400 h-1 cursor-pointer z-10"
+        />
+        {/* Title + event inline, centred on the signal line — behind the seek bar */}
+        <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 flex items-center justify-center gap-3 pointer-events-none z-0" style={{ marginTop: -45 }}>
+          <p className="text-cyan-400 font-bold text-3xl colour-cycle whitespace-nowrap">{mix.title}</p>
+          {mix.event && <span className="text-cyan-400 text-sm colour-cycle whitespace-nowrap">{mix.event}</span>}
+        </div>
+
+        {/* Transport controls — centred under the title */}
+        <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2 z-10" style={{ bottom: 28 }}>
+          <button onClick={() => skip(-60)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">-1m</button>
+          <button onClick={() => skip(-10)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">-10s</button>
+          <button
+            onClick={togglePlay}
+            className="w-10 h-10 rounded-full border-2 border-cyan-400 text-cyan-400 hover:bg-cyan-400 hover:text-black transition-colors flex items-center justify-center text-xl font-bold"
+            style={{ lineHeight: 1 }}
+            aria-label={playing ? 'Pause' : 'Play'}
+          >
+            <span style={{ display: 'block', transform: playing ? 'translateY(-3px)' : 'translate(3px, -3px)' }}>{playing ? '⏸' : '▶'}</span>
+          </button>
+          <button onClick={() => skip(10)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">+10s</button>
+          <button onClick={() => skip(60)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">+1m</button>
+        </div>
+      </div>
+
+      {/* Time + vol — fixed to the far right of the panel */}
+      <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-3 pointer-events-none z-10">
+        <span className="text-gray-300 text-xs tabular-nums colour-cycle whitespace-nowrap">
+          {formatTime(currentTime)} / {formatTime(duration)}
+        </span>
+        <div className="flex items-center gap-1 pointer-events-auto">
+          <span className="text-gray-400 text-xs colour-cycle">VOL</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.02}
+            value={volume}
+            onChange={(e) => setVolume(parseFloat(e.target.value))}
+            className="w-20 accent-cyan-400 h-1 cursor-pointer"
+          />
+        </div>
+      </div>
+
+      {/* Close — absolute top right */}
+      <button
+        onClick={onClose}
+        className="absolute top-2 right-3 text-gray-400 hover:text-white transition-colors text-base leading-none z-10"
+        aria-label="Close player"
+      >
+        ×
+      </button>
+
+      {/* Hidden audio element */}
+      <audio
+        ref={audioRef}
+        src={getAudioUrl(mix.filename)}
+        preload="metadata"
+        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          setDuration(isFinite(d) ? d : 0);
+        }}
+        onEnded={() => setPlaying(false)}
+      />
+    </div>
+  );
+}

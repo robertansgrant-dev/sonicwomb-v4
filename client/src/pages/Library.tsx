@@ -1,0 +1,94 @@
+import { useState, useEffect, useCallback } from 'react';
+import MixGrid from '../components/MixGrid';
+import { fetchMixes } from '../utils/api';
+import type { Mix } from '../types';
+import { GENRES } from '../types';
+
+interface Props {
+  currentMix: Mix | null;
+  onPlay: (mix: Mix) => void;
+}
+
+export default function Library({ currentMix, onPlay }: Props) {
+  const [mixes, setMixes] = useState<Mix[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [genreFilter, setGenreFilter] = useState<string>('');
+  const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    fetchMixes()
+      .then(setMixes)
+      .catch(() => setError('Could not load mixes.'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handlePlay = useCallback((mix: Mix) => {
+    if (currentMix?.id !== mix.id) {
+      setMixes((prev) => prev.map((m) => m.id === mix.id ? { ...m, play_count: (m.play_count ?? 0) + 1 } : m));
+    }
+    onPlay(mix);
+  }, [currentMix, onPlay]);
+
+  const filtered = mixes.filter((m) => {
+    const matchGenre = genreFilter ? m.genre === genreFilter : true;
+    const q = search.toLowerCase();
+    const matchSearch = q
+      ? m.title.toLowerCase().includes(q) ||
+        (m.event ?? '').toLowerCase().includes(q) ||
+        (m.genre ?? '').toLowerCase().includes(q)
+      : true;
+    return matchGenre && matchSearch;
+  });
+
+  return (
+    <div className="library-page min-h-screen text-white">
+      <div className="max-w-7xl mx-auto px-4 pt-20 pb-32">
+        <h1 className="text-3xl font-black text-cyan-400 mb-6 colour-cycle">Mix Library</h1>
+
+        {/* Filters */}
+        <div className="flex flex-wrap gap-3 mb-6">
+          <input
+            type="search"
+            placeholder="Search…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="input-field w-48"
+          />
+          <select
+            value={genreFilter}
+            onChange={(e) => setGenreFilter(e.target.value)}
+            className="input-field w-40"
+          >
+            <option value="">All genres</option>
+            {GENRES.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+          {(genreFilter || search) && (
+            <button
+              onClick={() => { setGenreFilter(''); setSearch(''); }}
+              className="text-xs text-gray-400 hover:text-white transition-colors px-3 py-1 rounded border border-gray-700 hover:border-gray-500"
+            >
+              Clear filters
+            </button>
+          )}
+          <span className="ml-auto text-xs text-gray-600 self-center">
+            {filtered.length} mix{filtered.length !== 1 ? 'es' : ''}
+          </span>
+        </div>
+
+        <MixGrid
+          mixes={filtered}
+          currentMix={currentMix}
+          onPlay={handlePlay}
+          loading={loading}
+          error={error}
+        />
+      </div>
+
+    </div>
+  );
+}

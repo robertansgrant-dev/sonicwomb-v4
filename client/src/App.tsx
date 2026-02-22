@@ -1,0 +1,101 @@
+import { useState, useCallback } from 'react';
+import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom';
+import FractalBackground from './components/FractalBackground';
+import AudioPlayer from './components/AudioPlayer';
+import Home from './pages/Home';
+import Library from './pages/Library';
+import Admin from './pages/Admin';
+import { incrementPlayCount } from './utils/api';
+import type { Mix } from './types';
+
+function Nav() {
+  const linkClass = ({ isActive }: { isActive: boolean }) =>
+    `text-sm transition-colors ${isActive ? 'text-cyan-400' : 'text-gray-400 hover:text-white'}`;
+
+  return (
+    <nav className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-6 py-4 glass border-b border-white/5 relative">
+      <div className="flex items-center gap-6">
+        <NavLink to="/" end className={linkClass}>
+          Home
+        </NavLink>
+        <NavLink to="/library" className={linkClass}>
+          Library
+        </NavLink>
+        <NavLink to="/admin" className={linkClass}>
+          Admin
+        </NavLink>
+      </div>
+      <span className="absolute left-1/2 -translate-x-1/2 text-base text-gray-400/75 font-bold tracking-wide colour-cycle">
+        DJ mixes. Raw frequencies. Unfiltered.
+      </span>
+    </nav>
+  );
+}
+
+export default function App() {
+  const [currentMix, setCurrentMix] = useState<Mix | null>(null);
+
+  const handlePlay = useCallback((mix: Mix) => {
+    setCurrentMix((prev) => {
+      if (prev?.id === mix.id) return null;
+      incrementPlayCount(mix.id).catch(() => {});
+      return mix;
+    });
+  }, []);
+
+  const handleClose = useCallback(() => setCurrentMix(null), []);
+
+  return (
+    <BrowserRouter>
+      <FractalBackground />
+      {/* Full-screen logo watermark — screen blend makes black areas show fractal colours */}
+      <img
+        src="/cropped-womb.png"
+        alt=""
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          top: '50%',
+          left: '50%',
+          transform: 'translate(-50%, -50%)',
+          width: '60vw',
+          height: '60vh',
+          objectFit: 'contain',
+          zIndex: -1,
+          mixBlendMode: 'screen',
+          animation: 'womb-pulse 6s ease-in-out infinite',
+          pointerEvents: 'none',
+        }}
+      />
+      {/* Sonicwomb image behind the player — z-49 so the glass backdrop-filter blurs it */}
+      <img
+        src="/sonicwomb.jpg"
+        alt=""
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          width: '100%',
+          height: '200px',
+          objectFit: 'contain',
+          zIndex: 49,
+          mixBlendMode: 'screen',
+          animation: 'colour-cycle 8s linear infinite',
+          clipPath: 'inset(8px 0)',
+          opacity: currentMix ? 1 : 0.25,
+          transition: 'opacity 1s ease',
+          pointerEvents: 'none',
+        }}
+      />
+      <Nav />
+      <Routes>
+        <Route path="/" element={<Home currentMix={currentMix} onPlay={handlePlay} />} />
+        <Route path="/library" element={<Library currentMix={currentMix} onPlay={handlePlay} />} />
+        <Route path="/admin" element={<Admin />} />
+      </Routes>
+      {currentMix && <AudioPlayer mix={currentMix} onClose={handleClose} />}
+    </BrowserRouter>
+  );
+}

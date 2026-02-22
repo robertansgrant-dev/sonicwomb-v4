@@ -1,0 +1,117 @@
+import type { Mix } from '../types';
+import { formatTime } from '../utils/waveform';
+
+interface Props {
+  mix: Mix;
+  isPlaying: boolean;
+  onPlay: (mix: Mix) => void;
+  onDelete?: (id: number) => void;
+  onEdit?: (mix: Mix) => void;
+  isAdmin?: boolean;
+}
+
+const GENRE_COLORS: Record<string, string> = {
+  House: '#00ffff',
+  Techno: '#ff00ff',
+  'Drum & Bass': '#00ff00',
+  Jungle: '#ffff00',
+  Ambient: '#8888ff',
+  Experimental: '#ff8800',
+  Trance: '#ff88ff',
+  Garage: '#88ffff',
+  Breaks: '#88ff88',
+  Other: '#aaaaaa',
+};
+
+export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAdmin }: Props) {
+  const genreColor = mix.genre ? (GENRE_COLORS[mix.genre] ?? '#aaaaaa') : '#aaaaaa';
+  const dateFormatted = new Date(mix.date).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+
+  return (
+    <article
+      className="glass rounded-xl overflow-hidden cursor-pointer group transition-transform hover:scale-[1.02] active:scale-[0.98]"
+      onClick={() => onPlay(mix)}
+      aria-label={`Play ${mix.title}`}
+    >
+      {/* Genre accent bar */}
+      <div
+        className="h-0.5 w-full"
+        style={{ background: `linear-gradient(90deg, ${genreColor}, transparent)` }}
+      />
+
+      <div className="p-4 flex flex-col gap-2">
+        {/* Title */}
+        <h3 className="text-white font-bold text-base leading-tight truncate group-hover:text-cyan-400 transition-colors">
+          {mix.title}
+        </h3>
+
+        {/* Meta */}
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-400">
+          <span>{dateFormatted}</span>
+          {mix.event && <span className="truncate">{mix.event}</span>}
+        </div>
+
+        {/* Genre + Duration row */}
+        <div className="flex items-center justify-between mt-1">
+          {mix.genre && (
+            <span
+              className="text-xs font-semibold px-2 py-0.5 rounded-full"
+              style={{ color: genreColor, border: `1px solid ${genreColor}40` }}
+            >
+              {mix.genre}
+            </span>
+          )}
+          {mix.duration != null && (
+            <span className="text-xs text-gray-500 ml-auto">
+              {formatTime(mix.duration)}
+            </span>
+          )}
+        </div>
+
+        {/* Play indicator */}
+        <div className="flex items-center justify-between mt-1">
+          <span
+            className={`text-xs font-medium transition-colors ${
+              isPlaying ? 'text-cyan-400' : 'text-gray-600 group-hover:text-gray-400'
+            }`}
+          >
+            {isPlaying ? '▶ Now Playing' : '▶ Play'}
+          </span>
+          <span className="text-xs text-gray-400 ml-auto mr-2">
+            {mix.play_count ?? 0} {(mix.play_count ?? 0) === 1 ? 'play' : 'plays'}
+          </span>
+
+          {isAdmin && (
+            <div className="flex gap-2">
+              {onEdit && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); onEdit(mix); }}
+                  className="text-xs text-cyan-400 hover:text-cyan-300 transition-colors px-2 py-0.5 rounded border border-cyan-400/30 hover:border-cyan-300/50"
+                >
+                  Edit
+                </button>
+              )}
+              {onDelete && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (window.confirm(`Delete "${mix.title}"? This cannot be undone.`)) {
+                      onDelete(mix.id);
+                    }
+                  }}
+                  className="text-xs text-red-500 hover:text-red-400 transition-colors px-2 py-0.5 rounded border border-red-500/30 hover:border-red-400/50"
+                >
+                  Delete
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}

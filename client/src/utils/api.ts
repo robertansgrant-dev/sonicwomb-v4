@@ -1,0 +1,105 @@
+import type { Mix } from '../types';
+
+const BASE = import.meta.env.VITE_API_BASE ?? '/api';
+
+function getToken(): string | null {
+  return localStorage.getItem('sw_token');
+}
+
+function authHeaders(): HeadersInit {
+  const token = getToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export async function fetchMixes(): Promise<Mix[]> {
+  const res = await fetch(`${BASE}/mixes`);
+  if (!res.ok) throw new Error('Failed to fetch mixes');
+  return res.json();
+}
+
+export async function login(password: string): Promise<string> {
+  const res = await fetch(`${BASE}/admin/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Login failed');
+  }
+  const data = await res.json();
+  return data.token as string;
+}
+
+export async function uploadMix(
+  formData: FormData,
+  onProgress?: (pct: number) => void
+): Promise<Mix> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${BASE}/mixes`);
+    const token = getToken();
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+    xhr.upload.addEventListener('progress', (e) => {
+      if (e.lengthComputable && onProgress) {
+        onProgress(Math.round((e.loaded / e.total) * 100));
+      }
+    });
+
+    xhr.addEventListener('load', () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText));
+        } catch {
+          reject(new Error('Invalid response'));
+        }
+      } else {
+        try {
+          const err = JSON.parse(xhr.responseText);
+          reject(new Error(err.error || `Upload failed (${xhr.status})`));
+        } catch {
+          reject(new Error(`Upload failed (${xhr.status})`));
+        }
+      }
+    });
+
+    xhr.addEventListener('error', () => reject(new Error('Network error')));
+    xhr.send(formData);
+  });
+}
+
+export async function updateMix(
+  id: number,
+  data: { title: string; date: string; event?: string; genre?: string; tracklist?: string }
+): Promise<Mix> {
+  const res = await fetch(`${BASE}/mixes/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { error?: string }).error || 'Update failed');
+  }
+  return res.json();
+}
+
+export async function deleteMix(id: number): Promise<void> {
+  const res = await fetch(`${BASE}/mixes/${id}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Delete failed');
+  }
+}
+
+export async function incrementPlayCount(id: number): Promise<void> {
+  await fetch(`${BASE}/mixes/${id}/play`, { method: 'POST' });
+}
+
+export function getAudioUrl(filename: string): string {
+  return `${BASE}/audio/${encodeURIComponent(filename)}`;
+}

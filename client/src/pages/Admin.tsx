@@ -1,0 +1,158 @@
+import { useState, useEffect, useCallback } from 'react';
+import AdminPanel from '../components/AdminPanel';
+import MixGrid from '../components/MixGrid';
+import AudioPlayer from '../components/AudioPlayer';
+import EditMixModal from '../components/EditMixModal';
+import { fetchMixes, deleteMix, login } from '../utils/api';
+import type { Mix } from '../types';
+
+const TOKEN_KEY = 'sw_token';
+
+export default function Admin() {
+  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
+  const [password, setPassword] = useState('');
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
+
+  const [mixes, setMixes] = useState<Mix[]>([]);
+  const [currentMix, setCurrentMix] = useState<Mix | null>(null);
+  const [editingMix, setEditingMix] = useState<Mix | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const loadMixes = useCallback(() => {
+    setLoading(true);
+    fetchMixes()
+      .then(setMixes)
+      .catch(() => setLoadError('Could not load mixes.'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (token) loadMixes();
+  }, [token, loadMixes]);
+
+  const handleLogin = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      setLoginError(null);
+      setLoggingIn(true);
+      try {
+        const t = await login(password);
+        localStorage.setItem(TOKEN_KEY, t);
+        setToken(t);
+      } catch (err) {
+        setLoginError(err instanceof Error ? err.message : 'Login failed');
+      } finally {
+        setLoggingIn(false);
+      }
+    },
+    [password]
+  );
+
+  const handleLogout = useCallback(() => {
+    localStorage.removeItem(TOKEN_KEY);
+    setToken(null);
+    setMixes([]);
+  }, []);
+
+  const handleUploaded = useCallback((mix: Mix) => {
+    setMixes((prev) => [mix, ...prev]);
+  }, []);
+
+  const handleSaved = useCallback((updated: Mix) => {
+    setMixes((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+    setCurrentMix((prev) => (prev?.id === updated.id ? updated : prev));
+  }, []);
+
+  const handleDelete = useCallback(async (id: number) => {
+    try {
+      await deleteMix(id);
+      setMixes((prev) => prev.filter((m) => m.id !== id));
+      setCurrentMix((prev) => (prev?.id === id ? null : prev));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Delete failed');
+    }
+  }, []);
+
+  if (!token) {
+    return (
+      <div className="min-h-screen flex items-center justify-center px-4">
+        <form
+          onSubmit={handleLogin}
+          className="glass rounded-xl p-8 w-full max-w-sm flex flex-col gap-4"
+        >
+          <h1 className="text-2xl font-black text-cyan-400 text-center">Admin</h1>
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-gray-400 uppercase tracking-wider">Password</label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter admin password"
+              required
+              autoFocus
+              className="input-field"
+            />
+          </div>
+          {loginError && <p className="text-red-400 text-sm">{loginError}</p>}
+          <button
+            type="submit"
+            disabled={loggingIn}
+            className="py-2 px-4 rounded font-semibold text-sm transition-colors
+              bg-cyan-400/10 border border-cyan-400 text-cyan-400
+              hover:bg-cyan-400 hover:text-black
+              disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {loggingIn ? 'Logging in…' : 'Login'}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen text-white">
+      <div className="max-w-7xl mx-auto px-4 pt-20 pb-64">
+        <div className="flex items-center justify-between mb-8">
+          <h1 className="text-3xl font-black text-cyan-400">Admin Panel</h1>
+          <button
+            onClick={handleLogout}
+            className="text-xs text-gray-400 hover:text-white transition-colors px-3 py-1 rounded border border-gray-700 hover:border-gray-500"
+          >
+            Logout
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-10">
+          <AdminPanel onUploaded={handleUploaded} />
+
+          <section>
+            <h2 className="text-xs uppercase tracking-widest text-gray-500 mb-4">
+              All Mixes ({mixes.length})
+            </h2>
+            <MixGrid
+              mixes={mixes}
+              currentMix={currentMix}
+              onPlay={(m) => setCurrentMix((prev) => (prev?.id === m.id ? null : m))}
+              onDelete={handleDelete}
+              onEdit={setEditingMix}
+              isAdmin
+              loading={loading}
+              error={loadError}
+            />
+          </section>
+        </div>
+      </div>
+
+      {currentMix && <AudioPlayer mix={currentMix} onClose={() => setCurrentMix(null)} />}
+      {editingMix && (
+        <EditMixModal
+          mix={editingMix}
+          onSaved={handleSaved}
+          onClose={() => setEditingMix(null)}
+        />
+      )}
+    </div>
+  );
+}

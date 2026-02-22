@@ -1,0 +1,38 @@
+const Database = require('better-sqlite3');
+const path = require('path');
+const fs = require('fs');
+
+const DB_DIR = path.join(__dirname);
+const DB_PATH = path.join(DB_DIR, 'sonicwomb.db');
+
+if (!fs.existsSync(DB_DIR)) {
+  fs.mkdirSync(DB_DIR, { recursive: true });
+}
+
+const db = new Database(DB_PATH);
+
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS mixes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    date TEXT NOT NULL,
+    event TEXT,
+    genre TEXT,
+    tracklist TEXT,
+    duration INTEGER,
+    filename TEXT NOT NULL,
+    filepath TEXT NOT NULL,
+    uploadDate TEXT NOT NULL
+  );
+`);
+
+// Add play_count column if it doesn't exist (safe migration)
+const cols = db.pragma('table_info(mixes)').map((c) => c.name);
+if (!cols.includes('play_count')) {
+  db.exec('ALTER TABLE mixes ADD COLUMN play_count INTEGER NOT NULL DEFAULT 0');
+}
+
+module.exports = db;

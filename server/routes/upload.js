@@ -1,0 +1,81 @@
+const express = require('express');
+const router = express.Router();
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+const db = require('../db/database');
+const auth = require('../middleware/auth');
+
+const UPLOADS_DIR = path.join(__dirname, '..', 'uploads');
+if (!fs.existsSync(UPLOADS_DIR)) {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    cb(null, UPLOADS_DIR);
+  },
+  filename: (_req, file, cb) => {
+    const timestamp = Date.now();
+    const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    cb(null, `${timestamp}_${safe}`);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 500 * 1024 * 1024 }, // 500MB
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const mime = file.mimetype;
+    if (ext === '.flac' || mime === 'audio/flac' || mime === 'audio/x-flac') {
+      cb(null, true);
+    } else {
+      cb(new Error('Only FLAC files are allowed'));
+    }
+  },
+});
+
+// POST /api/mixes
+router.post('/', auth, upload.single('file'), (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'No file uploaded' });
+  }
+
+  const { title, date, event, genre, tracklist, duration } = req.body;
+
+  if (!title || !title.trim()) {
+    fs.unlinkSync(req.file.path);
+    return res.status(400).json({ error: 'Title is required' });
+  }
+  if (!date || !date.trim()) {
+    fs.unlinkSync(req.file.path);
+    return res.status(400).json({ error: 'Date is required' });
+  }
+
+  try {
+    const result = db.prepare(`
+      INSERT INTO mixes (title, date, event, genre, tracklist, duration, filename, filepath, uploadDate)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      title.trim(),
+      date.trim(),
+      event?.trim() || null,
+      genre?.trim() || null,
+      tracklist?.trim() || null,
+      duration ? parseInt(duration, 10) : null,
+      req.file.filename,
+      req.file.path,
+      new Date().toISOString()
+    );
+
+    const mix = db.prepare('SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate FROM mixes WHERE id = ?').get(result.lastInsertRowid);
+    res.status(201).json(mix);
+  } catch (err) {
+    console.error('Error saving mix:', err);
+    if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+    res.status(500).json({ error: 'Failed to save mix' });
+  }
+});
+
+module.exports = router;
