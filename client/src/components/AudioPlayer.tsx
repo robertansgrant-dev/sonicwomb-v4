@@ -162,6 +162,7 @@ export default function AudioPlayer({ mix, onClose }: Props) {
 
         {/* Transport controls — centred under the title */}
         <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2 z-10" style={{ bottom: 28 }}>
+          <button onClick={() => skip(-300)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">-5m</button>
           <button onClick={() => skip(-60)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">-1m</button>
           <button onClick={() => skip(-10)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">-10s</button>
           <button
@@ -174,6 +175,7 @@ export default function AudioPlayer({ mix, onClose }: Props) {
           </button>
           <button onClick={() => skip(10)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">+10s</button>
           <button onClick={() => skip(60)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">+1m</button>
+          <button onClick={() => skip(300)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">+5m</button>
         </div>
       </div>
 
