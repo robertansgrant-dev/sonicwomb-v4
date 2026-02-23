@@ -26,7 +26,7 @@ function Nav() {
         </NavLink>
       </div>
       <span className="hidden sm:block absolute left-1/2 -translate-x-1/2 text-base text-gray-400/75 font-bold tracking-wide colour-cycle">
-        DJ mixes. Raw frequencies. Unfiltered.
+        Raw Unfiltered DJ Mixes
       </span>
     </nav>
   );

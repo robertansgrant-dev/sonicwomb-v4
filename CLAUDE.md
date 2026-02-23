@@ -139,12 +139,12 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
 ## SonicwombV3 Summary
 
 - **Date deployed**: 2026-02-22
-- **Last updated**: 2026-02-23
+- **Last updated**: 2026-02-24
 - **Project state**: Fully deployed and live at sonicwomb.com
 - **Key features implemented**:
   - FLAC and MP3 audio playback via HTML5 Audio + Web Audio API
   - Live waveform visualisation on HTML5 Canvas
-  - Animated Julia set fractal background (RENDER_SCALE = 0.6)
+  - Animated Julia set fractal background (RENDER_SCALE = 0.5)
   - Mixes page (homepage `/`) with genre/search filters and transparent glass cards
   - Just Fractals page at `/Just_Fractals`
   - Persistent audio player (survives page navigation)
@@ -160,7 +160,7 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
   - New uploads always appear at the top; sort_order initialised from uploadDate on first deploy
   - Disk usage bar in admin panel (colour-coded: cyan / yellow ≥75% / red ≥90%)
   - Colour-cycling animations on key UI elements
-  - SVG favicon (`/favicon.svg`) — black background, cyan "SW"
+  - SVG favicon (`/favicon.svg`) — black background, cyan "SW" at maximum size (font-size 24)
   - PowerShell deploy script (`deploy.ps1`) for one-command full deploys
   - Nav order: Mixes | Just Fractals | Admin
   - Transport bar: -5m | -1m | -10s | ▶ | +10s | +1m | +5m
