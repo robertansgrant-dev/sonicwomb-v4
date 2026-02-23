@@ -3,7 +3,7 @@ import AdminPanel from '../components/AdminPanel';
 import MixGrid from '../components/MixGrid';
 import AudioPlayer from '../components/AudioPlayer';
 import EditMixModal from '../components/EditMixModal';
-import { fetchMixes, deleteMix, login } from '../utils/api';
+import { fetchMixes, deleteMix, login, fetchDiskUsage } from '../utils/api';
 import type { Mix } from '../types';
 
 const TOKEN_KEY = 'sw_token';
@@ -19,6 +19,7 @@ export default function Admin() {
   const [editingMix, setEditingMix] = useState<Mix | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [disk, setDisk] = useState<{ total: number; used: number; available: number } | null>(null);
 
   const loadMixes = useCallback(() => {
     setLoading(true);
@@ -29,7 +30,10 @@ export default function Admin() {
   }, []);
 
   useEffect(() => {
-    if (token) loadMixes();
+    if (token) {
+      loadMixes();
+      fetchDiskUsage().then(setDisk).catch(() => null);
+    }
   }, [token, loadMixes]);
 
   const handleLogin = useCallback(
@@ -142,6 +146,28 @@ export default function Admin() {
               error={loadError}
             />
           </section>
+
+          {disk && (() => {
+            const usedGb = (disk.used / 1024 ** 3).toFixed(1);
+            const totalGb = (disk.total / 1024 ** 3).toFixed(1);
+            const pct = Math.round((disk.used / disk.total) * 100);
+            const barColor = pct >= 90 ? 'bg-red-500' : pct >= 75 ? 'bg-yellow-400' : 'bg-cyan-400';
+            return (
+              <div className="glass rounded-xl px-5 py-4 flex flex-col gap-2 max-w-lg">
+                <div className="flex items-center justify-between text-xs text-gray-400 uppercase tracking-wider">
+                  <span>Storage</span>
+                  <span className="tabular-nums">{usedGb} GB / {totalGb} GB used ({pct}%)</span>
+                </div>
+                <div className="w-full bg-gray-800 rounded-full h-2.5 overflow-hidden">
+                  <div
+                    className={`h-2.5 rounded-full transition-all duration-500 ${barColor}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+                <p className="text-xs text-gray-500">{(disk.available / 1024 ** 3).toFixed(1)} GB free</p>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

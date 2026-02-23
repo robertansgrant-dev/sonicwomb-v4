@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const path = require('path');
+const { execSync } = require('child_process');
 const jwt = require('jsonwebtoken');
 
 const mixesRouter = require('./routes/mixes');
@@ -40,6 +41,30 @@ app.use('/api/audio', express.static(UPLOADS_DIR, {
     res.set('Access-Control-Allow-Origin', '*');
   },
 }));
+
+// Admin disk usage
+app.get('/api/admin/disk', (req, res) => {
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  if (!token) return res.status(401).json({ error: 'Unauthorized' });
+  try {
+    jwt.verify(token, SECRET_KEY);
+  } catch {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  try {
+    const dataDir = process.env.DATA_DIR || '/data';
+    const output = execSync(`df -k "${dataDir}"`).toString();
+    const parts = output.trim().split('\n')[1].trim().split(/\s+/);
+    res.json({
+      total: parseInt(parts[1], 10) * 1024,
+      used: parseInt(parts[2], 10) * 1024,
+      available: parseInt(parts[3], 10) * 1024,
+    });
+  } catch {
+    res.status(500).json({ error: 'Could not read disk usage' });
+  }
+});
 
 // Admin login
 app.post('/api/admin/login', (req, res) => {

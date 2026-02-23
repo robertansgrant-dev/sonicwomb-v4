@@ -100,6 +100,12 @@ export async function incrementPlayCount(id: number): Promise<void> {
   await fetch(`${BASE}/mixes/${id}/play`, { method: 'POST' });
 }
 
+export async function fetchDiskUsage(): Promise<{ total: number; used: number; available: number }> {
+  const res = await fetch(`${BASE}/admin/disk`, { headers: authHeaders() });
+  if (!res.ok) throw new Error('Failed to fetch disk usage');
+  return res.json();
+}
+
 export async function replaceFile(
   id: number,
   formData: FormData,
