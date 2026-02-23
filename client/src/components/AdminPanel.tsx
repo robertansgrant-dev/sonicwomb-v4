@@ -21,6 +21,7 @@ interface Props {
 
 export default function AdminPanel({ onUploaded }: Props) {
   const [file, setFile] = useState<File | null>(null);
+  const [fileDuration, setFileDuration] = useState<number | null>(null);
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
   const [event, setEvent] = useState('');
@@ -47,6 +48,15 @@ export default function AdminPanel({ onUploaded }: Props) {
     }
     setError(null);
     setFile(f);
+    setFileDuration(null);
+    const url = URL.createObjectURL(f);
+    const audio = new Audio();
+    audio.onloadedmetadata = () => {
+      if (isFinite(audio.duration)) setFileDuration(Math.round(audio.duration));
+      URL.revokeObjectURL(url);
+    };
+    audio.onerror = () => URL.revokeObjectURL(url);
+    audio.src = url;
   }, []);
 
   const handleSubmit = useCallback(
@@ -68,6 +78,7 @@ export default function AdminPanel({ onUploaded }: Props) {
       if (event.trim()) fd.append('event', event.trim());
       if (genre) fd.append('genre', genre);
       if (tracklist.trim()) fd.append('tracklist', tracklist.trim());
+      if (fileDuration != null) fd.append('duration', String(fileDuration));
 
       try {
         const mix = await uploadMix(fd, setProgress);
@@ -79,6 +90,7 @@ export default function AdminPanel({ onUploaded }: Props) {
         setGenre('');
         setTracklist('');
         setFile(null);
+        setFileDuration(null);
         setProgress(null);
         if (fileInputRef.current) fileInputRef.current.value = '';
       } catch (err) {
@@ -86,7 +98,7 @@ export default function AdminPanel({ onUploaded }: Props) {
         setProgress(null);
       }
     },
-    [file, title, date, event, genre, tracklist, onUploaded]
+    [file, fileDuration, title, date, event, genre, tracklist, onUploaded]
   );
 
   const uploading = progress !== null;

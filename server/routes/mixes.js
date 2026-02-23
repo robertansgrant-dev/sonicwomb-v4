@@ -47,6 +47,24 @@ router.post('/:id/play', (req, res) => {
   }
 });
 
+// PATCH /api/mixes/:id/duration — save duration (no auth, called by player on first load)
+router.patch('/:id/duration', (req, res) => {
+  const { id } = req.params;
+  const { duration } = req.body;
+  if (typeof duration !== 'number' || !isFinite(duration) || duration <= 0) {
+    return res.status(400).json({ error: 'Invalid duration' });
+  }
+  try {
+    const mix = db.prepare('SELECT id FROM mixes WHERE id = ?').get(id);
+    if (!mix) return res.status(404).json({ error: 'Mix not found' });
+    db.prepare('UPDATE mixes SET duration = ? WHERE id = ?').run(Math.round(duration), id);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Error saving duration:', err);
+    res.status(500).json({ error: 'Failed to save duration' });
+  }
+});
+
 // PATCH /api/mixes/:id — update metadata
 router.patch('/:id', auth, (req, res) => {
   const { id } = req.params;

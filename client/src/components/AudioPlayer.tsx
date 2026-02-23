@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { drawWaveform, formatTime } from '../utils/waveform';
 import type { Mix } from '../types';
-import { getAudioUrl } from '../utils/api';
+import { getAudioUrl, saveDuration } from '../utils/api';
 
 interface Props {
   mix: Mix;
@@ -217,6 +217,9 @@ export default function AudioPlayer({ mix, onClose }: Props) {
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
           setDuration(isFinite(d) ? d : 0);
+          if (mix.duration == null && isFinite(d) && d > 0) {
+            saveDuration(mix.id, Math.round(d)).catch(() => {});
+          }
         }}
         onEnded={() => setPlaying(false)}
       />

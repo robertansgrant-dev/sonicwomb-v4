@@ -96,6 +96,14 @@ export async function deleteMix(id: number): Promise<void> {
   }
 }
 
+export async function saveDuration(id: number, duration: number): Promise<void> {
+  await fetch(`${BASE}/mixes/${id}/duration`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ duration }),
+  });
+}
+
 export async function incrementPlayCount(id: number): Promise<void> {
   await fetch(`${BASE}/mixes/${id}/play`, { method: 'POST' });
 }
