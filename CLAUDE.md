@@ -72,7 +72,7 @@ Copy from `.env.example` if present.
 
 ## Features
 
-- **Library** (`/`): Full mix list with genre/search filters — homepage
+- **Mixes** (`/`): Full mix list with genre/search filters — homepage
 - **Just Fractals** (`/Just_Fractals`): Fractal background page
 - **Admin**: Upload, edit, delete, and replace audio files for mixes (JWT auth); drag-and-drop reordering (order persists to Library); file type + size shown per card; disk usage bar
 
@@ -144,8 +144,8 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
 - **Key features implemented**:
   - FLAC and MP3 audio playback via HTML5 Audio + Web Audio API
   - Live waveform visualisation on HTML5 Canvas
-  - Animated Julia set fractal background
-  - Library page (homepage `/`) with genre/search filters and transparent glass cards
+  - Animated Julia set fractal background (RENDER_SCALE = 0.6)
+  - Mixes page (homepage `/`) with genre/search filters and transparent glass cards
   - Just Fractals page at `/Just_Fractals`
   - Persistent audio player (survives page navigation)
   - Play count tracking per mix (SQLite-backed, optimistic UI update)
@@ -156,12 +156,13 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
   - Admin date entry auto-formats as DD/MM/YYYY (stored as YYYY-MM-DD)
   - Genre selector supports custom genres (typed inline via `+ Custom…` option)
   - File type badge (FLAC/MP3) and file size (MB) shown on admin mix cards
-  - Drag-and-drop reordering of mixes in admin; order persists to Library via `sort_order` column
+  - Drag-and-drop reordering of mixes in admin; order persists to Mixes page via `sort_order` column
   - New uploads always appear at the top; sort_order initialised from uploadDate on first deploy
   - Disk usage bar in admin panel (colour-coded: cyan / yellow ≥75% / red ≥90%)
   - Colour-cycling animations on key UI elements
+  - SVG favicon (`/favicon.svg`) — black background, cyan "SW"
   - PowerShell deploy script (`deploy.ps1`) for one-command full deploys
-  - Nav order: Library | Just Fractals | Admin
+  - Nav order: Mixes | Just Fractals | Admin
   - Transport bar: -5m | -1m | -10s | ▶ | +10s | +1m | +5m
   - Mobile responsive: nav tagline, womb image, -10s/+10s buttons, and vol slider hidden on small screens; waveform margin collapses on mobile
 - **Tech stack**: React 18 + TypeScript + Vite + Tailwind CSS (client), Node.js + Express + better-sqlite3 (server)
