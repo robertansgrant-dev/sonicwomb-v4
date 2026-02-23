@@ -131,14 +131,14 @@ export default function AudioPlayer({ mix, onClose }: Props) {
         <img
           src={wombSrc}
           alt=""
-          className="w-auto object-contain pointer-events-none flex-shrink-0"
+          className="hidden sm:block w-auto object-contain pointer-events-none flex-shrink-0"
           style={{ maxHeight: 150 }}
         />
       )}
 
       {/* Waveform + seek + info — centred against the full panel height */}
       {/* Signal line — shortened on the right */}
-      <div className="relative flex-1 min-w-0" style={{ alignSelf: 'stretch', marginLeft: -20, marginRight: 198 }}>
+      <div className="relative flex-1 min-w-0 player-waveform" style={{ alignSelf: 'stretch', marginLeft: -20 }}>
         <canvas
           ref={canvasRef}
           width={800}
@@ -164,7 +164,7 @@ export default function AudioPlayer({ mix, onClose }: Props) {
         <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2 z-10" style={{ bottom: 28 }}>
           <button onClick={() => skip(-300)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">-5m</button>
           <button onClick={() => skip(-60)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">-1m</button>
-          <button onClick={() => skip(-10)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">-10s</button>
+          <button onClick={() => skip(-10)} className="hidden sm:inline-flex text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">-10s</button>
           <button
             onClick={togglePlay}
             className="w-10 h-10 rounded-full border-2 border-cyan-400 text-cyan-400 hover:bg-cyan-400 hover:text-black transition-colors flex items-center justify-center text-xl font-bold"
@@ -173,7 +173,7 @@ export default function AudioPlayer({ mix, onClose }: Props) {
           >
             <span style={{ display: 'block', transform: playing ? 'translateY(-3px)' : 'translate(3px, -3px)' }}>{playing ? '⏸' : '▶'}</span>
           </button>
-          <button onClick={() => skip(10)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">+10s</button>
+          <button onClick={() => skip(10)} className="hidden sm:inline-flex text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">+10s</button>
           <button onClick={() => skip(60)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">+1m</button>
           <button onClick={() => skip(300)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">+5m</button>
         </div>
@@ -184,7 +184,7 @@ export default function AudioPlayer({ mix, onClose }: Props) {
         <span className="text-gray-300 text-xs tabular-nums colour-cycle whitespace-nowrap">
           {formatTime(currentTime)} / {formatTime(duration)}
         </span>
-        <div className="flex items-center gap-1 pointer-events-auto">
+        <div className="hidden sm:flex items-center gap-1 pointer-events-auto">
           <span className="text-gray-400 text-xs colour-cycle">VOL</span>
           <input
             type="range"

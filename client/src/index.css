@@ -32,6 +32,10 @@
   }
 }
 
+/* Audio player waveform container — desktop has a fixed right gutter for the VOL/time block */
+.player-waveform { margin-right: 198px; }
+@media (max-width: 639px) { .player-waveform { margin-right: 0; } }
+
 @keyframes womb-pulse {
   0%, 100% { opacity: 0.07; }
   50%       { opacity: 0.18; }
