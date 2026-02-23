@@ -9,7 +9,7 @@ const auth = require('../middleware/auth');
 router.get('/', (req, res) => {
   try {
     const mixes = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count FROM mixes ORDER BY uploadDate DESC'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize FROM mixes ORDER BY uploadDate DESC'
     ).all();
     res.json(mixes);
   } catch (err) {
@@ -57,7 +57,7 @@ router.patch('/:id', auth, (req, res) => {
     );
 
     const updated = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count FROM mixes WHERE id = ?'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize FROM mixes WHERE id = ?'
     ).get(id);
 
     res.json(updated);

@@ -57,8 +57,8 @@ router.post('/', auth, upload.single('file'), (req, res) => {
 
   try {
     const result = db.prepare(`
-      INSERT INTO mixes (title, date, event, genre, tracklist, duration, filename, filepath, uploadDate)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO mixes (title, date, event, genre, tracklist, duration, filename, filepath, uploadDate, filesize)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       title.trim(),
       date.trim(),
@@ -68,10 +68,11 @@ router.post('/', auth, upload.single('file'), (req, res) => {
       duration ? parseInt(duration, 10) : null,
       req.file.filename,
       req.file.path,
-      new Date().toISOString()
+      new Date().toISOString(),
+      req.file.size
     );
 
-    const mix = db.prepare('SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate FROM mixes WHERE id = ?').get(result.lastInsertRowid);
+    const mix = db.prepare('SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize FROM mixes WHERE id = ?').get(result.lastInsertRowid);
     res.status(201).json(mix);
   } catch (err) {
     console.error('Error saving mix:', err);
@@ -94,11 +95,11 @@ router.patch('/:id/file', auth, upload.single('file'), (req, res) => {
 
     if (fs.existsSync(mix.filepath)) fs.unlinkSync(mix.filepath);
 
-    db.prepare('UPDATE mixes SET filename = ?, filepath = ? WHERE id = ?')
-      .run(req.file.filename, req.file.path, id);
+    db.prepare('UPDATE mixes SET filename = ?, filepath = ?, filesize = ? WHERE id = ?')
+      .run(req.file.filename, req.file.path, req.file.size, id);
 
     const updated = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count FROM mixes WHERE id = ?'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize FROM mixes WHERE id = ?'
     ).get(id);
 
     res.json(updated);

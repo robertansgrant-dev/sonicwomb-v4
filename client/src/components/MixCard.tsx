@@ -72,6 +72,20 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAd
           )}
         </div>
 
+        {/* File info (admin only) */}
+        {isAdmin && (
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-xs font-mono uppercase px-1.5 py-0.5 rounded bg-white/5 text-gray-400">
+              {mix.filename.split('.').pop()?.toUpperCase() ?? '?'}
+            </span>
+            {mix.filesize != null && (
+              <span className="text-xs text-gray-500">
+                {(mix.filesize / 1024 / 1024).toFixed(1)} MB
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Play indicator */}
         <div className="flex items-center justify-between mt-1">
           <span

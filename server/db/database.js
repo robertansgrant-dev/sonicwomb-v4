@@ -29,10 +29,13 @@ db.exec(`
   );
 `);
 
-// Add play_count column if it doesn't exist (safe migration)
+// Safe migrations
 const cols = db.pragma('table_info(mixes)').map((c) => c.name);
 if (!cols.includes('play_count')) {
   db.exec('ALTER TABLE mixes ADD COLUMN play_count INTEGER NOT NULL DEFAULT 0');
+}
+if (!cols.includes('filesize')) {
+  db.exec('ALTER TABLE mixes ADD COLUMN filesize INTEGER');
 }
 
 module.exports = db;

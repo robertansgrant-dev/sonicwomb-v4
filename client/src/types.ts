@@ -7,6 +7,7 @@ export interface Mix {
   tracklist: string | null;
   duration: number | null;
   filename: string;
+  filesize: number | null;
   uploadDate: string;
   play_count: number;
 }
