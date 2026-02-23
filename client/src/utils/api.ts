@@ -108,6 +108,14 @@ export async function incrementPlayCount(id: number): Promise<void> {
   await fetch(`${BASE}/mixes/${id}/play`, { method: 'POST' });
 }
 
+export async function addListenTime(id: number, seconds: number): Promise<void> {
+  await fetch(`${BASE}/mixes/${id}/listen-time`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ seconds }),
+  });
+}
+
 export async function fetchDiskUsage(): Promise<{ total: number; used: number; available: number }> {
   const res = await fetch(`${BASE}/admin/disk`, { headers: authHeaders() });
   if (!res.ok) throw new Error('Failed to fetch disk usage');

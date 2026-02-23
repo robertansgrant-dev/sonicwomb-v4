@@ -44,5 +44,8 @@ if (!cols.includes('sort_order')) {
   const stmt = db.prepare('UPDATE mixes SET sort_order = ? WHERE id = ?');
   db.transaction(() => rows.forEach((row, i) => stmt.run(i, row.id)))();
 }
+if (!cols.includes('total_seconds_played')) {
+  db.exec('ALTER TABLE mixes ADD COLUMN total_seconds_played INTEGER NOT NULL DEFAULT 0');
+}
 
 module.exports = db;

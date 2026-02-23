@@ -75,7 +75,7 @@ router.post('/', auth, upload.single('file'), (req, res) => {
       req.file.size
     );
 
-    const mix = db.prepare('SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize FROM mixes WHERE id = ?').get(result.lastInsertRowid);
+    const mix = db.prepare('SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played FROM mixes WHERE id = ?').get(result.lastInsertRowid);
     res.status(201).json(mix);
   } catch (err) {
     console.error('Error saving mix:', err);
@@ -102,7 +102,7 @@ router.patch('/:id/file', auth, upload.single('file'), (req, res) => {
       .run(req.file.filename, req.file.path, req.file.size, id);
 
     const updated = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize FROM mixes WHERE id = ?'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played FROM mixes WHERE id = ?'
     ).get(id);
 
     res.json(updated);

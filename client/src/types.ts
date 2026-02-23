@@ -10,6 +10,7 @@ export interface Mix {
   filesize: number | null;
   uploadDate: string;
   play_count: number;
+  total_seconds_played: number;
 }
 
 export type Genre =

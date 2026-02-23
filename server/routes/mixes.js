@@ -9,7 +9,7 @@ const auth = require('../middleware/auth');
 router.get('/', (req, res) => {
   try {
     const mixes = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize FROM mixes ORDER BY COALESCE(sort_order, 9999) ASC'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played FROM mixes ORDER BY COALESCE(sort_order, 9999) ASC'
     ).all();
     res.json(mixes);
   } catch (err) {
@@ -44,6 +44,24 @@ router.post('/:id/play', (req, res) => {
   } catch (err) {
     console.error('Error incrementing play count:', err);
     res.status(500).json({ error: 'Failed to increment play count' });
+  }
+});
+
+// PATCH /api/mixes/:id/listen-time — accumulate actual seconds listened (no auth)
+router.patch('/:id/listen-time', (req, res) => {
+  const { id } = req.params;
+  const { seconds } = req.body;
+  if (typeof seconds !== 'number' || !isFinite(seconds) || seconds <= 0) {
+    return res.status(400).json({ error: 'Invalid seconds' });
+  }
+  try {
+    const mix = db.prepare('SELECT id FROM mixes WHERE id = ?').get(id);
+    if (!mix) return res.status(404).json({ error: 'Mix not found' });
+    db.prepare('UPDATE mixes SET total_seconds_played = total_seconds_played + ? WHERE id = ?').run(Math.round(seconds), id);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Error saving listen time:', err);
+    res.status(500).json({ error: 'Failed to save listen time' });
   }
 });
 
@@ -89,7 +107,7 @@ router.patch('/:id', auth, (req, res) => {
     );
 
     const updated = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize FROM mixes WHERE id = ?'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played FROM mixes WHERE id = ?'
     ).get(id);
 
     res.json(updated);

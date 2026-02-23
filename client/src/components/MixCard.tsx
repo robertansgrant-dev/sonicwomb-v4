@@ -108,8 +108,8 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAd
           </span>
           <span className="text-xs text-gray-400 ml-auto mr-2">
             {mix.play_count ?? 0} {(mix.play_count ?? 0) === 1 ? 'play' : 'plays'}
-            {mix.duration != null && (mix.play_count ?? 0) > 0 && (
-              <span className="text-gray-600 ml-1">· {formatTotalTime((mix.play_count ?? 0) * mix.duration)}</span>
+            {(mix.total_seconds_played ?? 0) > 0 && (
+              <span className="text-gray-600 ml-1">· {formatTotalTime(mix.total_seconds_played)}</span>
             )}
           </span>
 

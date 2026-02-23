@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { drawWaveform, formatTime } from '../utils/waveform';
 import type { Mix } from '../types';
-import { getAudioUrl, saveDuration } from '../utils/api';
+import { getAudioUrl, saveDuration, addListenTime } from '../utils/api';
 
 interface Props {
   mix: Mix;
@@ -15,6 +15,8 @@ export default function AudioPlayer({ mix, onClose }: Props) {
   const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number>(0);
+  const pendingSecondsRef = useRef(0);
+  const lastTimeRef = useRef<number | null>(null);
 
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -83,6 +85,13 @@ export default function AudioPlayer({ mix, onClose }: Props) {
     audio.volume = volume;
   }, [volume]);
 
+  const flushListenTime = useCallback(() => {
+    if (pendingSecondsRef.current > 0) {
+      addListenTime(mix.id, Math.round(pendingSecondsRef.current)).catch(() => {});
+      pendingSecondsRef.current = 0;
+    }
+  }, [mix.id]);
+
   const togglePlay = useCallback(async () => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -91,13 +100,15 @@ export default function AudioPlayer({ mix, onClose }: Props) {
     await ctxRef.current?.resume();
 
     if (audio.paused) {
+      lastTimeRef.current = audio.currentTime;
       await audio.play();
       setPlaying(true);
     } else {
+      flushListenTime();
       audio.pause();
       setPlaying(false);
     }
-  }, [setupAudio]);
+  }, [setupAudio, flushListenTime]);
 
   const handleSeek = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const audio = audioRef.current;
@@ -115,13 +126,38 @@ export default function AudioPlayer({ mix, onClose }: Props) {
     setCurrentTime(next);
   }, []);
 
+  // Auto-play when player mounts (card click is the user gesture)
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    const start = async () => {
+      if (!ctxRef.current) await setupAudio();
+      await ctxRef.current?.resume();
+      await audio.play();
+      setPlaying(true);
+    };
+
+    if (audio.readyState >= 3) {
+      start().catch(() => {});
+    } else {
+      audio.addEventListener('canplay', () => start().catch(() => {}), { once: true });
+    }
+  }, [setupAudio]);
+
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('player-open'));
     return () => {
+      // Flush any unsubmitted listen time on close
+      if (pendingSecondsRef.current > 0) {
+        addListenTime(mix.id, Math.round(pendingSecondsRef.current)).catch(() => {});
+        pendingSecondsRef.current = 0;
+      }
       window.dispatchEvent(new CustomEvent('player-close'));
       ctxRef.current?.close();
       cancelAnimationFrame(rafRef.current);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -213,7 +249,18 @@ export default function AudioPlayer({ mix, onClose }: Props) {
         src={getAudioUrl(mix.filename)}
         crossOrigin="anonymous"
         preload="metadata"
-        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onTimeUpdate={(e) => {
+          const t = e.currentTarget.currentTime;
+          if (lastTimeRef.current !== null && !e.currentTarget.paused) {
+            const diff = t - lastTimeRef.current;
+            // Only count forward ticks ≤1s to ignore seeks
+            if (diff > 0 && diff <= 1) {
+              pendingSecondsRef.current += diff;
+            }
+          }
+          lastTimeRef.current = t;
+          setCurrentTime(t);
+        }}
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
           setDuration(isFinite(d) ? d : 0);
@@ -221,7 +268,7 @@ export default function AudioPlayer({ mix, onClose }: Props) {
             saveDuration(mix.id, Math.round(d)).catch(() => {});
           }
         }}
-        onEnded={() => setPlaying(false)}
+        onEnded={() => { flushListenTime(); setPlaying(false); }}
       />
     </div>
   );
