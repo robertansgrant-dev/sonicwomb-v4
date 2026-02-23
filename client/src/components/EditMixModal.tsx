@@ -1,7 +1,16 @@
 import { useState, useCallback, useRef } from 'react';
 import { updateMix, replaceFile } from '../utils/api';
 import type { Mix } from '../types';
-import { GENRES } from '../types';
+import GenreSelect from './GenreSelect';
+
+function toDisplay(yyyymmdd: string): string {
+  const [y, m, d] = yyyymmdd.split('-');
+  return `${d}/${m}/${y}`;
+}
+function toIso(ddmmyyyy: string): string {
+  const [d, m, y] = ddmmyyyy.split('/');
+  return `${y}-${m}-${d}`;
+}
 
 interface Props {
   mix: Mix;
@@ -11,7 +20,7 @@ interface Props {
 
 export default function EditMixModal({ mix, onSaved, onClose }: Props) {
   const [title, setTitle] = useState(mix.title);
-  const [date, setDate] = useState(mix.date);
+  const [date, setDate] = useState(toDisplay(mix.date));
   const [event, setEvent] = useState(mix.event ?? '');
   const [genre, setGenre] = useState(mix.genre ?? '');
   const [tracklist, setTracklist] = useState(mix.tracklist ?? '');
@@ -61,13 +70,14 @@ export default function EditMixModal({ mix, onSaved, onClose }: Props) {
       e.preventDefault();
       if (!title.trim()) return setError('Title is required.');
       if (!date.trim()) return setError('Date is required.');
+      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(date.trim())) return setError('Date must be DD/MM/YYYY.');
 
       setError(null);
       setSaving(true);
       try {
         const updated = await updateMix(mix.id, {
           title: title.trim(),
-          date: date.trim(),
+          date: toIso(date.trim()),
           event: event.trim() || undefined,
           genre: genre || undefined,
           tracklist: tracklist.trim() || undefined,
@@ -120,11 +130,11 @@ export default function EditMixModal({ mix, onSaved, onClose }: Props) {
         <div className="flex flex-col gap-1">
           <label className="text-xs text-gray-400 uppercase tracking-wider">Date *</label>
           <input
-            type="date"
+            type="text"
             value={date}
             onChange={(e) => setDate(e.target.value)}
+            placeholder="DD/MM/YYYY"
             disabled={saving}
-            required
             className="input-field"
           />
         </div>
@@ -143,17 +153,7 @@ export default function EditMixModal({ mix, onSaved, onClose }: Props) {
 
         <div className="flex flex-col gap-1">
           <label className="text-xs text-gray-400 uppercase tracking-wider">Genre</label>
-          <select
-            value={genre}
-            onChange={(e) => setGenre(e.target.value)}
-            disabled={saving}
-            className="input-field"
-          >
-            <option value="">— Select —</option>
-            {GENRES.map((g) => (
-              <option key={g} value={g}>{g}</option>
-            ))}
-          </select>
+          <GenreSelect value={genre} onChange={setGenre} disabled={saving} />
         </div>
 
         <div className="flex flex-col gap-1">

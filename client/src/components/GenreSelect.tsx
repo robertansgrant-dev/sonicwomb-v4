@@ -1,0 +1,53 @@
+import { useState } from 'react';
+import { GENRES } from '../types';
+
+interface Props {
+  value: string;
+  onChange: (val: string) => void;
+  disabled?: boolean;
+}
+
+const CUSTOM = '__custom__';
+
+export default function GenreSelect({ value, onChange, disabled }: Props) {
+  const isCustom = value !== '' && !(GENRES as string[]).includes(value);
+  const [showCustom, setShowCustom] = useState(isCustom);
+
+  const handleSelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    if (e.target.value === CUSTOM) {
+      setShowCustom(true);
+      onChange('');
+    } else {
+      setShowCustom(false);
+      onChange(e.target.value);
+    }
+  };
+
+  return (
+    <>
+      <select
+        value={showCustom ? CUSTOM : value}
+        onChange={handleSelect}
+        disabled={disabled}
+        className="input-field"
+      >
+        <option value="">— Select —</option>
+        {GENRES.map((g) => (
+          <option key={g} value={g}>{g}</option>
+        ))}
+        <option value={CUSTOM}>+ Custom…</option>
+      </select>
+      {showCustom && (
+        <input
+          type="text"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="Enter genre…"
+          disabled={disabled}
+          autoFocus
+          className="input-field mt-1"
+        />
+      )}
+    </>
+  );
+}

@@ -1,7 +1,13 @@
 import { useState, useCallback, useRef } from 'react';
 import { uploadMix } from '../utils/api';
 import type { Mix } from '../types';
-import { GENRES } from '../types';
+import GenreSelect from './GenreSelect';
+
+function toIso(ddmmyyyy: string): string {
+  const [d, m, y] = ddmmyyyy.split('/');
+  return `${y}-${m}-${d}`;
+}
+
 
 interface Props {
   onUploaded: (mix: Mix) => void;
@@ -43,6 +49,7 @@ export default function AdminPanel({ onUploaded }: Props) {
       if (!file) return setError('Please select a FLAC or MP3 file.');
       if (!title.trim()) return setError('Title is required.');
       if (!date.trim()) return setError('Date is required.');
+      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(date.trim())) return setError('Date must be DD/MM/YYYY.');
 
       setError(null);
       setSuccess(false);
@@ -51,7 +58,7 @@ export default function AdminPanel({ onUploaded }: Props) {
       const fd = new FormData();
       fd.append('file', file);
       fd.append('title', title.trim());
-      fd.append('date', date.trim());
+      fd.append('date', toIso(date.trim()));
       if (event.trim()) fd.append('event', event.trim());
       if (genre) fd.append('genre', genre);
       if (tracklist.trim()) fd.append('tracklist', tracklist.trim());
@@ -118,11 +125,11 @@ export default function AdminPanel({ onUploaded }: Props) {
       <div className="flex flex-col gap-1">
         <label className="text-xs text-gray-400 uppercase tracking-wider">Date *</label>
         <input
-          type="date"
+          type="text"
           value={date}
           onChange={(e) => setDate(e.target.value)}
+          placeholder="DD/MM/YYYY"
           disabled={uploading}
-          required
           className="input-field"
         />
       </div>
@@ -143,19 +150,7 @@ export default function AdminPanel({ onUploaded }: Props) {
       {/* Genre */}
       <div className="flex flex-col gap-1">
         <label className="text-xs text-gray-400 uppercase tracking-wider">Genre</label>
-        <select
-          value={genre}
-          onChange={(e) => setGenre(e.target.value)}
-          disabled={uploading}
-          className="input-field"
-        >
-          <option value="">— Select —</option>
-          {GENRES.map((g) => (
-            <option key={g} value={g}>
-              {g}
-            </option>
-          ))}
-        </select>
+        <GenreSelect value={genre} onChange={setGenre} disabled={uploading} />
       </div>
 
       {/* Tracklist */}
