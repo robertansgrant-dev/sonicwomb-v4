@@ -34,6 +34,7 @@ function Nav() {
 
 export default function App() {
   const [currentMix, setCurrentMix] = useState<Mix | null>(null);
+  const [isPlayerPlaying, setIsPlayerPlaying] = useState(false);
 
   const handlePlay = useCallback((mix: Mix) => {
     setCurrentMix((prev) => {
@@ -91,11 +92,11 @@ export default function App() {
       />
       <Nav />
       <Routes>
-        <Route path="/" element={<Library currentMix={currentMix} onPlay={handlePlay} />} />
+        <Route path="/" element={<Library currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />
         <Route path="/Just_Fractals" element={<Home currentMix={currentMix} onPlay={handlePlay} />} />
         <Route path="/admin" element={<Admin />} />
       </Routes>
-      {currentMix && <AudioPlayer mix={currentMix} onClose={handleClose} />}
+      {currentMix && <AudioPlayer mix={currentMix} onClose={handleClose} onPlayStateChange={setIsPlayerPlaying} />}
     </BrowserRouter>
   );
 }

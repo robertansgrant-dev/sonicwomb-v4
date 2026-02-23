@@ -6,9 +6,10 @@ import { getAudioUrl, saveDuration, addListenTime } from '../utils/api';
 interface Props {
   mix: Mix;
   onClose: () => void;
+  onPlayStateChange?: (playing: boolean) => void;
 }
 
-export default function AudioPlayer({ mix, onClose }: Props) {
+export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -78,6 +79,10 @@ export default function AudioPlayer({ mix, onClose }: Props) {
     rafRef.current = requestAnimationFrame(drawFrame);
     return () => cancelAnimationFrame(rafRef.current);
   }, [drawFrame]);
+
+  useEffect(() => {
+    onPlayStateChange?.(playing);
+  }, [playing, onPlayStateChange]);
 
   useEffect(() => {
     const audio = audioRef.current;

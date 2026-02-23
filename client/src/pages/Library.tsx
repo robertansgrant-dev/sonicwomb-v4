@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import MixGrid from '../components/MixGrid';
 import { fetchMixes } from '../utils/api';
 import type { Mix } from '../types';
@@ -6,15 +6,18 @@ import { GENRES } from '../types';
 
 interface Props {
   currentMix: Mix | null;
+  isPlayerPlaying: boolean;
   onPlay: (mix: Mix) => void;
 }
 
-export default function Library({ currentMix, onPlay }: Props) {
+export default function Library({ currentMix, isPlayerPlaying, onPlay }: Props) {
   const [mixes, setMixes] = useState<Mix[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [genreFilter, setGenreFilter] = useState<string>('');
   const [search, setSearch] = useState('');
+  const [liveSeconds, setLiveSeconds] = useState(0);
+  const liveSecondsRef = useRef(0);
 
   useEffect(() => {
     fetchMixes()
@@ -22,6 +25,22 @@ export default function Library({ currentMix, onPlay }: Props) {
       .catch(() => setError('Could not load mixes.'))
       .finally(() => setLoading(false));
   }, []);
+
+  // Reset live counter when the active mix changes
+  useEffect(() => {
+    liveSecondsRef.current = 0;
+    setLiveSeconds(0);
+  }, [currentMix?.id]);
+
+  // Tick up every second while playing
+  useEffect(() => {
+    if (!isPlayerPlaying) return;
+    const id = setInterval(() => {
+      liveSecondsRef.current += 1;
+      setLiveSeconds(liveSecondsRef.current);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [isPlayerPlaying]);
 
   const handlePlay = useCallback((mix: Mix) => {
     if (currentMix?.id !== mix.id) {
@@ -86,6 +105,7 @@ export default function Library({ currentMix, onPlay }: Props) {
           onPlay={handlePlay}
           loading={loading}
           error={error}
+          liveSeconds={liveSeconds}
         />
       </div>
 

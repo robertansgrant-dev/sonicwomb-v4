@@ -12,6 +12,7 @@ interface Props {
   isAdmin?: boolean;
   loading?: boolean;
   error?: string | null;
+  liveSeconds?: number;
 }
 
 export default function MixGrid({
@@ -24,6 +25,7 @@ export default function MixGrid({
   isAdmin,
   loading,
   error,
+  liveSeconds,
 }: Props) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -103,6 +105,7 @@ export default function MixGrid({
             onDelete={onDelete}
             onEdit={onEdit}
             isAdmin={isAdmin}
+            liveSeconds={currentMix?.id === mix.id ? (liveSeconds ?? 0) : 0}
           />
         </div>
       ))}

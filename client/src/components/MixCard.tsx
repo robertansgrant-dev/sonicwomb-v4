@@ -8,6 +8,7 @@ interface Props {
   onDelete?: (id: number) => void;
   onEdit?: (mix: Mix) => void;
   isAdmin?: boolean;
+  liveSeconds?: number;
 }
 
 const GENRE_COLORS: Record<string, string> = {
@@ -34,7 +35,7 @@ function formatTotalTime(seconds: number): string {
   return rh > 0 ? `${d}d ${rh}h` : `${d}d`;
 }
 
-export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAdmin }: Props) {
+export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAdmin, liveSeconds = 0 }: Props) {
   const genreColor = mix.genre ? (GENRE_COLORS[mix.genre] ?? '#aaaaaa') : '#aaaaaa';
   const dateFormatted = new Date(mix.date).toLocaleDateString('en-GB', {
     day: 'numeric',
@@ -108,8 +109,8 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAd
           </span>
           <span className="text-xs text-gray-400 ml-auto mr-2">
             {mix.play_count ?? 0} {(mix.play_count ?? 0) === 1 ? 'play' : 'plays'}
-            {(mix.total_seconds_played ?? 0) > 0 && (
-              <span className="text-gray-600 ml-1">· {formatTotalTime(mix.total_seconds_played)}</span>
+            {((mix.total_seconds_played ?? 0) + liveSeconds) > 0 && (
+              <span className="text-gray-600 ml-1">· {formatTotalTime((mix.total_seconds_played ?? 0) + liveSeconds)}</span>
             )}
           </span>
 
