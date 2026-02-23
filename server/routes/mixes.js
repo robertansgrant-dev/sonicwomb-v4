@@ -9,12 +9,26 @@ const auth = require('../middleware/auth');
 router.get('/', (req, res) => {
   try {
     const mixes = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize FROM mixes ORDER BY uploadDate DESC'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize FROM mixes ORDER BY COALESCE(sort_order, 9999) ASC'
     ).all();
     res.json(mixes);
   } catch (err) {
     console.error('Error fetching mixes:', err);
     res.status(500).json({ error: 'Failed to fetch mixes' });
+  }
+});
+
+// PATCH /api/mixes/reorder — must be before /:id
+router.patch('/reorder', auth, (req, res) => {
+  const { order } = req.body;
+  if (!Array.isArray(order)) return res.status(400).json({ error: 'order must be an array' });
+  try {
+    const stmt = db.prepare('UPDATE mixes SET sort_order = ? WHERE id = ?');
+    db.transaction(() => order.forEach((id, i) => stmt.run(i, id)))();
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Error reordering:', err);
+    res.status(500).json({ error: 'Failed to reorder' });
   }
 });
 

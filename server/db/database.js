@@ -37,5 +37,12 @@ if (!cols.includes('play_count')) {
 if (!cols.includes('filesize')) {
   db.exec('ALTER TABLE mixes ADD COLUMN filesize INTEGER');
 }
+if (!cols.includes('sort_order')) {
+  db.exec('ALTER TABLE mixes ADD COLUMN sort_order INTEGER');
+  // Initialise based on current uploadDate DESC order (newest = 0)
+  const rows = db.prepare('SELECT id FROM mixes ORDER BY uploadDate DESC').all();
+  const stmt = db.prepare('UPDATE mixes SET sort_order = ? WHERE id = ?');
+  db.transaction(() => rows.forEach((row, i) => stmt.run(i, row.id)))();
+}
 
 module.exports = db;

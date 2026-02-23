@@ -145,6 +145,15 @@ export async function replaceFile(
   });
 }
 
+export async function reorderMixes(ids: number[]): Promise<void> {
+  const res = await fetch(`${BASE}/mixes/reorder`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ order: ids }),
+  });
+  if (!res.ok) throw new Error('Failed to reorder');
+}
+
 export function getAudioUrl(filename: string): string {
   return `${BASE}/audio/${encodeURIComponent(filename)}`;
 }

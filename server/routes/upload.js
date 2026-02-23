@@ -56,9 +56,12 @@ router.post('/', auth, upload.single('file'), (req, res) => {
   }
 
   try {
+    // Push existing mixes down to make room at the top
+    db.prepare('UPDATE mixes SET sort_order = sort_order + 1').run();
+
     const result = db.prepare(`
-      INSERT INTO mixes (title, date, event, genre, tracklist, duration, filename, filepath, uploadDate, filesize)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO mixes (title, date, event, genre, tracklist, duration, filename, filepath, uploadDate, filesize, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
     `).run(
       title.trim(),
       date.trim(),

@@ -3,7 +3,7 @@ import AdminPanel from '../components/AdminPanel';
 import MixGrid from '../components/MixGrid';
 import AudioPlayer from '../components/AudioPlayer';
 import EditMixModal from '../components/EditMixModal';
-import { fetchMixes, deleteMix, login, fetchDiskUsage } from '../utils/api';
+import { fetchMixes, deleteMix, login, fetchDiskUsage, reorderMixes } from '../utils/api';
 import type { Mix } from '../types';
 
 const TOKEN_KEY = 'sw_token';
@@ -67,6 +67,11 @@ export default function Admin() {
   const handleSaved = useCallback((updated: Mix) => {
     setMixes((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
     setCurrentMix((prev) => (prev?.id === updated.id ? updated : prev));
+  }, []);
+
+  const handleReorder = useCallback((reordered: Mix[]) => {
+    setMixes(reordered);
+    reorderMixes(reordered.map((m) => m.id)).catch(() => null);
   }, []);
 
   const handleDelete = useCallback(async (id: number) => {
@@ -141,6 +146,7 @@ export default function Admin() {
               onPlay={(m) => setCurrentMix((prev) => (prev?.id === m.id ? null : m))}
               onDelete={handleDelete}
               onEdit={setEditingMix}
+              onReorder={handleReorder}
               isAdmin
               loading={loading}
               error={loadError}

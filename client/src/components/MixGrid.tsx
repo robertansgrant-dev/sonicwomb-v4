@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Mix } from '../types';
 import MixCard from './MixCard';
 
@@ -7,6 +8,7 @@ interface Props {
   onPlay: (mix: Mix) => void;
   onDelete?: (id: number) => void;
   onEdit?: (mix: Mix) => void;
+  onReorder?: (reordered: Mix[]) => void;
   isAdmin?: boolean;
   loading?: boolean;
   error?: string | null;
@@ -18,10 +20,14 @@ export default function MixGrid({
   onPlay,
   onDelete,
   onEdit,
+  onReorder,
   isAdmin,
   loading,
   error,
 }: Props) {
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
+
   if (loading) {
     return (
       <div className="flex justify-center items-center py-24">
@@ -49,18 +55,56 @@ export default function MixGrid({
     );
   }
 
+  const handleDragStart = (i: number) => setDragIndex(i);
+
+  const handleDragOver = (e: React.DragEvent, i: number) => {
+    e.preventDefault();
+    if (overIndex !== i) setOverIndex(i);
+  };
+
+  const handleDrop = (e: React.DragEvent, i: number) => {
+    e.preventDefault();
+    if (dragIndex !== null && dragIndex !== i) {
+      const reordered = [...mixes];
+      const [moved] = reordered.splice(dragIndex, 1);
+      reordered.splice(i, 0, moved);
+      onReorder?.(reordered);
+    }
+    setDragIndex(null);
+    setOverIndex(null);
+  };
+
+  const handleDragEnd = () => {
+    setDragIndex(null);
+    setOverIndex(null);
+  };
+
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      {mixes.map((mix) => (
-        <MixCard
+      {mixes.map((mix, i) => (
+        <div
           key={mix.id}
-          mix={mix}
-          isPlaying={currentMix?.id === mix.id}
-          onPlay={onPlay}
-          onDelete={onDelete}
-          onEdit={onEdit}
-          isAdmin={isAdmin}
-        />
+          draggable={isAdmin}
+          onDragStart={isAdmin ? () => handleDragStart(i) : undefined}
+          onDragOver={isAdmin ? (e) => handleDragOver(e, i) : undefined}
+          onDrop={isAdmin ? (e) => handleDrop(e, i) : undefined}
+          onDragEnd={isAdmin ? handleDragEnd : undefined}
+          className={[
+            'transition-all duration-150',
+            isAdmin ? 'cursor-grab active:cursor-grabbing' : '',
+            dragIndex === i ? 'opacity-40 scale-95' : '',
+            overIndex === i && dragIndex !== i ? 'ring-2 ring-cyan-400 rounded-xl' : '',
+          ].join(' ')}
+        >
+          <MixCard
+            mix={mix}
+            isPlaying={currentMix?.id === mix.id}
+            onPlay={onPlay}
+            onDelete={onDelete}
+            onEdit={onEdit}
+            isAdmin={isAdmin}
+          />
+        </div>
       ))}
     </div>
   );
