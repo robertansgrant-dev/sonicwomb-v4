@@ -23,6 +23,17 @@ const GENRE_COLORS: Record<string, string> = {
   Other: '#aaaaaa',
 };
 
+function formatTotalTime(seconds: number): string {
+  if (seconds < 60) return '<1m';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (seconds < 86400) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  const d = Math.floor(seconds / 86400);
+  const rh = Math.floor((seconds % 86400) / 3600);
+  return rh > 0 ? `${d}d ${rh}h` : `${d}d`;
+}
+
 export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAdmin }: Props) {
   const genreColor = mix.genre ? (GENRE_COLORS[mix.genre] ?? '#aaaaaa') : '#aaaaaa';
   const dateFormatted = new Date(mix.date).toLocaleDateString('en-GB', {
@@ -97,6 +108,9 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAd
           </span>
           <span className="text-xs text-gray-400 ml-auto mr-2">
             {mix.play_count ?? 0} {(mix.play_count ?? 0) === 1 ? 'play' : 'plays'}
+            {mix.duration != null && (mix.play_count ?? 0) > 0 && (
+              <span className="text-gray-600 ml-1">· {formatTotalTime((mix.play_count ?? 0) * mix.duration)}</span>
+            )}
           </span>
 
           {isAdmin && (
