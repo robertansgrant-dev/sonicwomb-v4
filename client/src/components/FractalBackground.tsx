@@ -7,7 +7,7 @@ import {
 } from '../utils/fractal';
 
 // Resolution — 0.45 keeps it smooth; raise toward 0.6 on fast machines
-const RENDER_SCALE = 0.45;
+const RENDER_SCALE = 0.6;
 
 // Zoom — at 60fps this takes ~42 seconds to reach MAX_ZOOM
 const ZOOM_SPEED = 0.003;
