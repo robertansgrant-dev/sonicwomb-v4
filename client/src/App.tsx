@@ -16,10 +16,10 @@ function Nav() {
     <nav className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-6 py-4 glass border-b border-white/5 relative">
       <div className="flex items-center gap-6">
         <NavLink to="/" end className={linkClass}>
-          Just Fractals
-        </NavLink>
-        <NavLink to="/library" className={linkClass}>
           Library
+        </NavLink>
+        <NavLink to="/Just_Fractals" className={linkClass}>
+          Just Fractals
         </NavLink>
         <NavLink to="/admin" className={linkClass}>
           Admin
@@ -91,8 +91,8 @@ export default function App() {
       />
       <Nav />
       <Routes>
-        <Route path="/" element={<Home currentMix={currentMix} onPlay={handlePlay} />} />
-        <Route path="/library" element={<Library currentMix={currentMix} onPlay={handlePlay} />} />
+        <Route path="/" element={<Library currentMix={currentMix} onPlay={handlePlay} />} />
+        <Route path="/Just_Fractals" element={<Home currentMix={currentMix} onPlay={handlePlay} />} />
         <Route path="/admin" element={<Admin />} />
       </Routes>
       {currentMix && <AudioPlayer mix={currentMix} onClose={handleClose} />}
