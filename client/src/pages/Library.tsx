@@ -44,7 +44,7 @@ export default function Library({ currentMix, onPlay }: Props) {
   return (
     <div className="library-page min-h-screen text-white">
       <div className="max-w-7xl mx-auto px-4 pt-20 pb-32">
-        <h1 className="text-3xl font-black text-cyan-400 mb-6 colour-cycle">Mixes</h1>
+        <h1 className="text-3xl font-black text-cyan-400/70 mb-6">Mixes</h1>
 
         {/* Filters */}
         <div className="flex flex-wrap gap-3 mb-6">
