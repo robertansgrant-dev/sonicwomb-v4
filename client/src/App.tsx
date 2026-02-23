@@ -16,7 +16,7 @@ function Nav() {
     <nav className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-6 py-4 glass border-b border-white/5 relative">
       <div className="flex items-center gap-6">
         <NavLink to="/" end className={linkClass}>
-          Library
+          Mixes
         </NavLink>
         <NavLink to="/Just_Fractals" className={linkClass}>
           Just Fractals

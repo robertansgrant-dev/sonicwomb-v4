@@ -72,8 +72,8 @@ Copy from `.env.example` if present.
 
 ## Features
 
-- **Just Fractals** (`/`): Fractal background page (formerly "Home")
-- **Library**: Full mix list with genre/search filters
+- **Library** (`/`): Full mix list with genre/search filters — homepage
+- **Just Fractals** (`/Just_Fractals`): Fractal background page
 - **Admin**: Upload, edit, delete, and replace audio files for mixes (JWT auth); drag-and-drop reordering (order persists to Library); file type + size shown per card; disk usage bar
 
 ## Deployment
@@ -126,6 +126,7 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
 - `play_count INTEGER DEFAULT 0` — added post-initial deploy
 - `filesize INTEGER` — bytes of the uploaded audio file
 - `sort_order INTEGER` — admin-controlled display order (0 = first); initialised from uploadDate DESC on first migration; new uploads get sort_order 0 (top)
+- `duration INTEGER` — mix length in seconds; auto-read from the audio file on upload (client-side HTML5 Audio) and saved via `PATCH /api/mixes/:id/duration` (no auth) on first player load for existing mixes
 
 ## Coding Conventions
 
@@ -144,9 +145,13 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
   - FLAC and MP3 audio playback via HTML5 Audio + Web Audio API
   - Live waveform visualisation on HTML5 Canvas
   - Animated Julia set fractal background
-  - Library page with genre/search filters and transparent glass cards
-  - Persistent audio player (survives page navigation between Just Fractals and Library)
+  - Library page (homepage `/`) with genre/search filters and transparent glass cards
+  - Just Fractals page at `/Just_Fractals`
+  - Persistent audio player (survives page navigation)
   - Play count tracking per mix (SQLite-backed, optimistic UI update)
+  - Total cumulative listen time shown on each mix card (play_count × duration, formatted compactly)
+  - Duration auto-read from audio file on upload (client-side HTML5 Audio); backfilled for existing mixes on first play via `PATCH /api/mixes/:id/duration`
+  - Mobile player: track title scrolls right-to-left via CSS marquee animation
   - Admin panel: upload, edit, delete, audio file replace (JWT auth)
   - Admin date entry auto-formats as DD/MM/YYYY (stored as YYYY-MM-DD)
   - Genre selector supports custom genres (typed inline via `+ Custom…` option)
