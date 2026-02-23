@@ -11,6 +11,12 @@ function toIso(ddmmyyyy: string): string {
   const [d, m, y] = ddmmyyyy.split('/');
   return `${y}-${m}-${d}`;
 }
+function formatDateInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
 
 interface Props {
   mix: Mix;
@@ -132,7 +138,7 @@ export default function EditMixModal({ mix, onSaved, onClose }: Props) {
           <input
             type="text"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(e) => setDate(formatDateInput(e.target.value))}
             placeholder="DD/MM/YYYY"
             disabled={saving}
             className="input-field"
