@@ -93,7 +93,7 @@ Copy from `.env.example` if present.
 ### Backend — Fly.io
 - App name: `sonicwomb-api`, region: `lhr` (London)
 - Docker-based deploy from `server/` directory
-- Persistent volume: `sonicwomb_data` mounted at `/data` (3GB)
+- Persistent volume: `sonicwomb_data_new` mounted at `/data` (2GB)
   - SQLite DB stored at `/data/db/sonicwomb.db`
   - FLAC uploads stored at `/data/uploads/`
 - Env vars set in `server/fly.toml`: `PORT=3001`, `NODE_ENV=production`, `DATA_DIR=/data`

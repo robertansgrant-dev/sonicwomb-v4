@@ -23,5 +23,5 @@ primary_region = "lhr"
     path = "/api/mixes"
 
 [[mounts]]
-  source = "sonicwomb_data"
+  source = "sonicwomb_data_new"
   destination = "/data"
