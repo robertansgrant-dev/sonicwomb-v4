@@ -74,7 +74,7 @@ Copy from `.env.example` if present.
 
 - **Home**: Latest mixes, click any card to play
 - **Library**: Full mix list with genre/search filters
-- **Admin**: Upload and delete mixes (password protected via JWT)
+- **Admin**: Upload, edit, delete, and replace audio files for mixes (JWT auth); disk usage bar showing Fly.io volume consumption
 
 ## Deployment
 
@@ -100,7 +100,14 @@ Copy from `.env.example` if present.
 - Secrets (set via `flyctl secrets set`): `ADMIN_PASSWORD`, `SECRET_KEY`, `CLIENT_ORIGIN`
   - `CLIENT_ORIGIN` must include both origins: `https://sonicwomb.com,https://www.sonicwomb.com`
 
-### Redeploy Backend
+### Deploy Script
+A PowerShell script `deploy.ps1` at the repo root handles full deploys in one command:
+```powershell
+# Builds client, commits + pushes to git (triggers Vercel), then deploys server to Fly.io
+.\deploy.ps1 "optional commit message"
+```
+
+### Redeploy Backend Only
 ```bash
 # From server/ directory
 C:\Users\Robbie\.fly\bin\flyctl.exe deploy --app sonicwomb-api
@@ -124,16 +131,19 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
 ## SonicwombV3 Summary
 
 - **Date deployed**: 2026-02-22
+- **Last updated**: 2026-02-23
 - **Project state**: Fully deployed and live at sonicwomb.com
 - **Key features implemented**:
-  - FLAC audio playback via HTML5 Audio + Web Audio API
+  - FLAC and MP3 audio playback via HTML5 Audio + Web Audio API
   - Live waveform visualisation on HTML5 Canvas
   - Animated Julia set fractal background
   - Library page with genre/search filters and transparent glass cards
   - Persistent audio player (survives page navigation between Home and Library)
   - Play count tracking per mix (SQLite-backed, optimistic UI update)
-  - Admin panel with upload, edit, delete (JWT auth)
+  - Admin panel with upload, edit, delete, and audio file replace (JWT auth)
+  - Disk usage bar in admin panel (colour-coded: cyan / yellow ≥75% / red ≥90%)
   - Colour-cycling animations on key UI elements
+  - PowerShell deploy script (`deploy.ps1`) for one-command full deploys
 - **Tech stack**: React 18 + TypeScript + Vite + Tailwind CSS (client), Node.js + Express + better-sqlite3 (server)
 - **Hosting**: Vercel (frontend) + Fly.io (backend + persistent volume)
 - **Migrated from**: SonicwombV2
