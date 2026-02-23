@@ -74,7 +74,7 @@ Copy from `.env.example` if present.
 
 - **Home**: Latest mixes, click any card to play
 - **Library**: Full mix list with genre/search filters
-- **Admin**: Upload, edit, delete, and replace audio files for mixes (JWT auth); disk usage bar showing Fly.io volume consumption
+- **Admin**: Upload, edit, delete, and replace audio files for mixes (JWT auth); drag-and-drop reordering (order persists to Library); file type + size shown per card; disk usage bar
 
 ## Deployment
 
@@ -120,6 +120,13 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets set KEY=value --app sonicwomb-api
 C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
 ```
 
+## Database Schema Notes
+
+- `mixes` table gains new columns via safe migrations on startup (no manual SQL needed)
+- `play_count INTEGER DEFAULT 0` — added post-initial deploy
+- `filesize INTEGER` — bytes of the uploaded audio file
+- `sort_order INTEGER` — admin-controlled display order (0 = first); initialised from uploadDate DESC on first migration; new uploads get sort_order 0 (top)
+
 ## Coding Conventions
 
 - TypeScript strict mode on the client
@@ -140,7 +147,12 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
   - Library page with genre/search filters and transparent glass cards
   - Persistent audio player (survives page navigation between Home and Library)
   - Play count tracking per mix (SQLite-backed, optimistic UI update)
-  - Admin panel with upload, edit, delete, and audio file replace (JWT auth)
+  - Admin panel: upload, edit, delete, audio file replace (JWT auth)
+  - Admin date entry auto-formats as DD/MM/YYYY (stored as YYYY-MM-DD)
+  - Genre selector supports custom genres (typed inline via `+ Custom…` option)
+  - File type badge (FLAC/MP3) and file size (MB) shown on admin mix cards
+  - Drag-and-drop reordering of mixes in admin; order persists to Library via `sort_order` column
+  - New uploads always appear at the top; sort_order initialised from uploadDate on first deploy
   - Disk usage bar in admin panel (colour-coded: cyan / yellow ≥75% / red ≥90%)
   - Colour-cycling animations on key UI elements
   - PowerShell deploy script (`deploy.ps1`) for one-command full deploys

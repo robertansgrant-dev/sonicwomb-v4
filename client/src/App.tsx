@@ -55,11 +55,11 @@ export default function App() {
         aria-hidden="true"
         style={{
           position: 'fixed',
-          top: '50%',
+          top: '60px',
           left: '50%',
-          transform: 'translate(-50%, -50%)',
-          width: '60vw',
-          height: '60vh',
+          transform: 'translateX(-50%)',
+          width: '90vw',
+          height: 'calc(100vh - 253px)',
           objectFit: 'contain',
           zIndex: -1,
           mixBlendMode: 'screen',
