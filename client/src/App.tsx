@@ -19,7 +19,7 @@ function Nav() {
           Library
         </NavLink>
         <NavLink to="/" end className={linkClass}>
-          Fractals
+          Just Fractals
         </NavLink>
         <NavLink to="/admin" className={linkClass}>
           Admin
