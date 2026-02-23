@@ -36,6 +36,18 @@
 .player-waveform { margin-right: 198px; }
 @media (max-width: 639px) { .player-waveform { margin-right: 0; } }
 
+@keyframes marquee {
+  from { transform: translateX(100vw); }
+  to   { transform: translateX(-100vw); }
+}
+
+@media (max-width: 639px) {
+  .track-title-container { overflow: hidden; }
+  .track-title-text {
+    animation: colour-cycle 6s linear infinite, marquee 12s linear infinite;
+  }
+}
+
 @keyframes womb-pulse {
   0%, 100% { opacity: 0.07; }
   50%       { opacity: 0.18; }

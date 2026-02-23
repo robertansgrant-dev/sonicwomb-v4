@@ -155,8 +155,8 @@ export default function AudioPlayer({ mix, onClose }: Props) {
           className="absolute inset-x-0 top-1/2 -translate-y-1/2 w-full accent-cyan-400 h-1 cursor-pointer z-10"
         />
         {/* Title + event inline, centred on the signal line — behind the seek bar */}
-        <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 flex items-center justify-center gap-3 pointer-events-none z-0" style={{ marginTop: -45 }}>
-          <p className="text-cyan-400 font-bold text-3xl colour-cycle whitespace-nowrap">{mix.title}</p>
+        <div className="track-title-container absolute inset-x-0 top-1/2 -translate-y-1/2 flex items-center justify-center gap-3 pointer-events-none z-0" style={{ marginTop: -45 }}>
+          <p className="track-title-text text-cyan-400 font-bold text-3xl colour-cycle whitespace-nowrap">{mix.title}</p>
           {mix.event && <span className="text-cyan-400 text-sm colour-cycle whitespace-nowrap">{mix.event}</span>}
         </div>
 
