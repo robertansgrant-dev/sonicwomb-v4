@@ -101,10 +101,9 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
     const audio = audioRef.current;
     if (!audio) return;
 
-    if (!ctxRef.current) await setupAudio();
-    await ctxRef.current?.resume();
-
     if (audio.paused) {
+      if (!ctxRef.current) await setupAudio();
+      await ctxRef.current?.resume();
       lastTimeRef.current = audio.currentTime;
       await audio.play();
       setPlaying(true);
