@@ -139,7 +139,7 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
 ## SonicwombV3 Summary
 
 - **Date deployed**: 2026-02-22
-- **Last updated**: 2026-02-23
+- **Last updated**: 2026-02-23 (session 2)
 - **Project state**: Fully deployed and live at sonicwomb.com
 - **Key features implemented**:
   - FLAC and MP3 audio playback via HTML5 Audio + Web Audio API
@@ -149,7 +149,10 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
   - Just Fractals page at `/Just_Fractals`
   - Persistent audio player (survives page navigation)
   - Play count tracking per mix (SQLite-backed, optimistic UI update)
-  - Total cumulative listen time shown on each mix card (play_count × duration, formatted compactly)
+  - Actual listen time tracked per mix (`total_seconds_played` column, SQLite); accumulated via `timeupdate` diffs in AudioPlayer, flushed to server on pause/end/close via `PATCH /api/mixes/:id/listen-time`
+  - Listen time counter on mix card counts up live second-by-second while playing (Library interval → MixGrid → MixCard); shows `total_seconds_played + liveSeconds`, formatted compactly (e.g. `1h 23m`, `2d 4h`)
+  - Player time display (`formatTime`) handles hours correctly (e.g. `2:30:00`)
+  - Clicking a mix card auto-plays immediately (no need to press ▶ in player)
   - Duration auto-read from audio file on upload (client-side HTML5 Audio); backfilled for existing mixes on first play via `PATCH /api/mixes/:id/duration`
   - Mobile player: track title scrolls right-to-left via CSS marquee animation
   - Admin panel: upload, edit, delete, audio file replace (JWT auth)
