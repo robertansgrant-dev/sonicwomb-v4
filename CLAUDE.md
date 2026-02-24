@@ -139,7 +139,7 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
 ## SonicwombV3 Summary
 
 - **Date deployed**: 2026-02-22
-- **Last updated**: 2026-02-23 (session 2)
+- **Last updated**: 2026-02-24 (session 3)
 - **Project state**: Fully deployed and live at sonicwomb.com
 - **Key features implemented**:
   - FLAC and MP3 audio playback via HTML5 Audio + Web Audio API
@@ -169,6 +169,8 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
   - Transport bar: -5m | -1m | -10s | ▶ | +10s | +1m | +5m
   - Mobile responsive: nav tagline, womb image, -10s/+10s buttons, and vol slider hidden on small screens; waveform margin collapses on mobile
   - Nav tagline text: "Raw Unfiltered DJ Mixes"
+  - Nav bar fixed at top (App.tsx) — do NOT add `relative` to the `<nav>` element as it overrides `fixed`
+  - Play/pause button uses inline SVGs (not emoji) — `⏸`/`▶` emojis render with a coloured square on mobile browsers
 - **Tech stack**: React 18 + TypeScript + Vite + Tailwind CSS (client), Node.js + Express + better-sqlite3 (server)
 - **Hosting**: Vercel (frontend) + Fly.io (backend + persistent volume)
 - **Migrated from**: SonicwombV2

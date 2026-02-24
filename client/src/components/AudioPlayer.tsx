@@ -131,6 +131,39 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
     setCurrentTime(next);
   }, []);
 
+  // Register Media Session so Android treats this as a proper media player
+  // (suppresses the audio-focus "ping" on play/pause on many Android devices)
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: mix.title,
+      artist: mix.event || 'SonicWomb',
+      album: 'SonicWomb',
+    });
+    navigator.mediaSession.setActionHandler('play', () => {
+      audioRef.current?.play().then(() => setPlaying(true)).catch(() => {});
+    });
+    navigator.mediaSession.setActionHandler('pause', () => {
+      flushListenTime();
+      audioRef.current?.pause();
+      setPlaying(false);
+    });
+    navigator.mediaSession.setActionHandler('seekto', (details) => {
+      const audio = audioRef.current;
+      if (audio && details.seekTime != null) {
+        audio.currentTime = details.seekTime;
+        setCurrentTime(details.seekTime);
+      }
+    });
+  }, [mix.title, mix.event, flushListenTime]);
+
+  // Keep Media Session playback state in sync
+  useEffect(() => {
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+    }
+  }, [playing]);
+
   // Auto-play when player mounts (card click is the user gesture)
   useEffect(() => {
     const audio = audioRef.current;
