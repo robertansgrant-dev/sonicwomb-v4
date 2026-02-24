@@ -208,11 +208,19 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
           <button onClick={() => skip(-10)} className="hidden sm:inline-flex text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">-10s</button>
           <button
             onClick={togglePlay}
-            className="w-10 h-10 rounded-full border-2 border-cyan-400 text-cyan-400 hover:bg-cyan-400 hover:text-black transition-colors flex items-center justify-center text-xl font-bold"
-            style={{ lineHeight: 1 }}
+            className="w-10 h-10 rounded-full border-2 border-cyan-400 text-cyan-400 hover:bg-cyan-400 hover:text-black transition-colors flex items-center justify-center"
             aria-label={playing ? 'Pause' : 'Play'}
           >
-            <span style={{ display: 'block', transform: playing ? 'translateY(-3px)' : 'translate(3px, -3px)' }}>{playing ? '⏸' : '▶'}</span>
+            {playing ? (
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+                <rect x="2" y="1" width="4" height="12" rx="1"/>
+                <rect x="8" y="1" width="4" height="12" rx="1"/>
+              </svg>
+            ) : (
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" style={{ marginLeft: 2 }} aria-hidden="true">
+                <polygon points="2,1 13,7 2,13"/>
+              </svg>
+            )}
           </button>
           <button onClick={() => skip(10)} className="hidden sm:inline-flex text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">+10s</button>
           <button onClick={() => skip(60)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">+1m</button>
