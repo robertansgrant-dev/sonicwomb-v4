@@ -18,6 +18,8 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
   const rafRef = useRef<number>(0);
   const pendingSecondsRef = useRef(0);
   const lastTimeRef = useRef<number | null>(null);
+  // true until the first audio.play() succeeds; reset when track ends naturally
+  const needsPlayRef = useRef(true);
 
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -115,9 +117,13 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
       if (!ctxRef.current) await setupAudio();
       if (ctxRef.current?.state === 'suspended') await ctxRef.current.resume();
       lastTimeRef.current = audio.currentTime;
-      if (audio.paused) {
+      if (needsPlayRef.current) {
+        // First play, or after track ended — must call audio.play()
+        needsPlayRef.current = false;
         await audio.play();
       } else {
+        // Resume after our own pause — use playbackRate to avoid
+        // releasing/re-acquiring audio focus (which triggers the OS beep)
         audio.playbackRate = 1;
       }
       setPlaying(true);
@@ -157,7 +163,8 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
     navigator.mediaSession.setActionHandler('play', () => {
       const audio = audioRef.current;
       if (!audio) return;
-      if (audio.paused) {
+      if (needsPlayRef.current) {
+        needsPlayRef.current = false;
         audio.play().then(() => setPlaying(true)).catch(() => {});
       } else {
         audio.playbackRate = 1;
@@ -186,6 +193,7 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
     const start = async () => {
       if (!ctxRef.current) await setupAudio();
       if (ctxRef.current?.state === 'suspended') await ctxRef.current.resume();
+      needsPlayRef.current = false;
       audio.playbackRate = 1;
       await audio.play();
       setPlaying(true);
@@ -329,7 +337,7 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
             saveDuration(mix.id, Math.round(d)).catch(() => {});
           }
         }}
-        onEnded={() => { flushListenTime(); setPlaying(false); }}
+        onEnded={() => { needsPlayRef.current = true; flushListenTime(); setPlaying(false); }}
       />
     </div>
   );
