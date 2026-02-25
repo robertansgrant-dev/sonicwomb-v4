@@ -59,10 +59,8 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
     source.connect(analyser);
     analyser.connect(audioCtx.destination);
 
-    // Silent keep-alive: holds the AudioContext (and the page's audio focus)
-    // active while the player is open. Without this, audio.pause() causes
-    // the browser to release audio focus entirely, and the next audio.play()
-    // re-acquires it — triggering Android's notification-style beep.
+    // Silent keep-alive: prevents the AudioContext from auto-suspending when
+    // the audio element is paused, which would release audio focus on Android.
     const keepAlive = audioCtx.createOscillator();
     keepAlive.frequency.value = 1; // 1 Hz — completely inaudible
     const keepAliveGain = audioCtx.createGain();
@@ -113,20 +111,22 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
     const audio = audioRef.current;
     if (!audio) return;
 
-    if (audio.paused) {
+    if (!playing) {
       if (!ctxRef.current) await setupAudio();
       if (ctxRef.current?.state === 'suspended') await ctxRef.current.resume();
       lastTimeRef.current = audio.currentTime;
-      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
-      await audio.play();
+      if (audio.paused) {
+        await audio.play();
+      } else {
+        audio.playbackRate = 1;
+      }
       setPlaying(true);
     } else {
       flushListenTime();
-      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
-      audio.pause();
+      audio.playbackRate = 0;
       setPlaying(false);
     }
-  }, [setupAudio, flushListenTime]);
+  }, [playing, setupAudio, flushListenTime]);
 
   const handleSeek = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const audio = audioRef.current;
@@ -144,8 +144,9 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
     setCurrentTime(next);
   }, []);
 
-  // Register Media Session so Android treats this as a proper media player
-  // (suppresses the audio-focus "ping" on play/pause on many Android devices)
+  // Register Media Session for lock-screen / headphone controls.
+  // NOTE: we deliberately do NOT set playbackState here — updating it triggers
+  // Android's notification channel sound (same tone as SMS) on some devices.
   useEffect(() => {
     if (!('mediaSession' in navigator)) return;
     navigator.mediaSession.metadata = new MediaMetadata({
@@ -153,22 +154,19 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
       artist: mix.event || 'SonicWomb',
       album: 'SonicWomb',
     });
-    // Declare ownership early so Android never treats us as a new focus requester
-    navigator.mediaSession.playbackState = 'paused';
     navigator.mediaSession.setActionHandler('play', () => {
-      navigator.mediaSession.playbackState = 'playing';
-      const resumeCtx = ctxRef.current?.state === 'suspended'
-        ? ctxRef.current.resume()
-        : Promise.resolve();
-      resumeCtx
-        .then(() => audioRef.current?.play())
-        .then(() => setPlaying(true))
-        .catch(() => {});
+      const audio = audioRef.current;
+      if (!audio) return;
+      if (audio.paused) {
+        audio.play().then(() => setPlaying(true)).catch(() => {});
+      } else {
+        audio.playbackRate = 1;
+        setPlaying(true);
+      }
     });
     navigator.mediaSession.setActionHandler('pause', () => {
-      navigator.mediaSession.playbackState = 'paused';
       flushListenTime();
-      audioRef.current?.pause();
+      if (audioRef.current) audioRef.current.playbackRate = 0;
       setPlaying(false);
     });
     navigator.mediaSession.setActionHandler('seekto', (details) => {
@@ -180,13 +178,6 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
     });
   }, [mix.title, mix.event, flushListenTime]);
 
-  // Keep Media Session playback state in sync
-  useEffect(() => {
-    if ('mediaSession' in navigator) {
-      navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
-    }
-  }, [playing]);
-
   // Auto-play when player mounts (card click is the user gesture)
   useEffect(() => {
     const audio = audioRef.current;
@@ -195,7 +186,7 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
     const start = async () => {
       if (!ctxRef.current) await setupAudio();
       if (ctxRef.current?.state === 'suspended') await ctxRef.current.resume();
-      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+      audio.playbackRate = 1;
       await audio.play();
       setPlaying(true);
     };
