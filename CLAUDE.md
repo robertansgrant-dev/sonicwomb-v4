@@ -34,12 +34,14 @@ SonicwombV3/
 │       ├── utils/          # API helpers and utilities
 │       ├── types.ts        # Shared TypeScript types
 │       └── App.tsx         # Root app component
-└── server/
-    ├── db/                 # SQLite DB setup and queries
-    ├── middleware/         # Express middleware (auth, etc.)
-    ├── routes/             # API route handlers
-    ├── uploads/            # Uploaded mix files (gitignored)
-    └── server.js           # Express entry point
+├── server/
+│   ├── db/                 # SQLite DB setup and queries
+│   ├── middleware/         # Express middleware (auth, etc.)
+│   ├── routes/             # API route handlers
+│   ├── uploads/            # Uploaded mix files (gitignored)
+│   └── server.js           # Express entry point
+└── docs/
+    └── requirements.md     # Full requirements analysis (features, API spec, DB schema, dep graph)
 ```
 
 ## Dev Commands
@@ -139,7 +141,7 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
 ## SonicwombV3 Summary
 
 - **Date deployed**: 2026-02-22
-- **Last updated**: 2026-02-24 (session 3)
+- **Last updated**: 2026-02-25 (session 4)
 - **Project state**: Fully deployed and live at sonicwomb.com
 - **Key features implemented**:
   - FLAC and MP3 audio playback via HTML5 Audio + Web Audio API

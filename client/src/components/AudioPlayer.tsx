@@ -103,7 +103,7 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
 
     if (audio.paused) {
       if (!ctxRef.current) await setupAudio();
-      await ctxRef.current?.resume();
+      if (ctxRef.current?.state === 'suspended') await ctxRef.current.resume();
       lastTimeRef.current = audio.currentTime;
       await audio.play();
       setPlaying(true);
@@ -140,7 +140,13 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
       album: 'SonicWomb',
     });
     navigator.mediaSession.setActionHandler('play', () => {
-      audioRef.current?.play().then(() => setPlaying(true)).catch(() => {});
+      const resumeCtx = ctxRef.current?.state === 'suspended'
+        ? ctxRef.current.resume()
+        : Promise.resolve();
+      resumeCtx
+        .then(() => audioRef.current?.play())
+        .then(() => setPlaying(true))
+        .catch(() => {});
     });
     navigator.mediaSession.setActionHandler('pause', () => {
       flushListenTime();
@@ -170,7 +176,7 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
 
     const start = async () => {
       if (!ctxRef.current) await setupAudio();
-      await ctxRef.current?.resume();
+      if (ctxRef.current?.state === 'suspended') await ctxRef.current.resume();
       await audio.play();
       setPlaying(true);
     };
