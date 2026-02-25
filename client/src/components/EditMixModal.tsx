@@ -22,9 +22,10 @@ interface Props {
   mix: Mix;
   onSaved: (updated: Mix) => void;
   onClose: () => void;
+  extraGenres?: string[];
 }
 
-export default function EditMixModal({ mix, onSaved, onClose }: Props) {
+export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Props) {
   const [title, setTitle] = useState(mix.title);
   const [date, setDate] = useState(toDisplay(mix.date));
   const [event, setEvent] = useState(mix.event ?? '');
@@ -159,7 +160,7 @@ export default function EditMixModal({ mix, onSaved, onClose }: Props) {
 
         <div className="flex flex-col gap-1">
           <label className="text-xs text-gray-400 uppercase tracking-wider">Genre</label>
-          <GenreSelect value={genre} onChange={setGenre} disabled={saving} />
+          <GenreSelect value={genre} onChange={setGenre} disabled={saving} extraGenres={extraGenres} />
         </div>
 
         <div className="flex flex-col gap-1">

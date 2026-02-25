@@ -80,11 +80,18 @@ export default function Library({ currentMix, isPlayerPlaying, onPlay }: Props) 
             className="input-field w-40"
           >
             <option value="">All genres</option>
-            {GENRES.map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
+            {Array.from(new Set(mixes.map((m) => m.genre).filter((g): g is string => Boolean(g))))
+              .sort((a, b) => {
+                const ai = GENRES.indexOf(a as typeof GENRES[number]);
+                const bi = GENRES.indexOf(b as typeof GENRES[number]);
+                if (ai !== -1 && bi !== -1) return ai - bi;
+                if (ai !== -1) return -1;
+                if (bi !== -1) return 1;
+                return a.localeCompare(b);
+              })
+              .map((g) => (
+                <option key={g} value={g}>{g}</option>
+              ))}
           </select>
           {(genreFilter || search) && (
             <button

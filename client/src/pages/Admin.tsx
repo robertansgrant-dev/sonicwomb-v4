@@ -5,6 +5,7 @@ import AudioPlayer from '../components/AudioPlayer';
 import EditMixModal from '../components/EditMixModal';
 import { fetchMixes, deleteMix, login, fetchDiskUsage, reorderMixes } from '../utils/api';
 import type { Mix } from '../types';
+import { GENRES } from '../types';
 
 const TOKEN_KEY = 'sw_token';
 
@@ -134,7 +135,10 @@ export default function Admin() {
         </div>
 
         <div className="flex flex-col gap-10">
-          <AdminPanel onUploaded={handleUploaded} />
+          <AdminPanel
+            onUploaded={handleUploaded}
+            extraGenres={mixes.map((m) => m.genre).filter((g): g is string => g !== null && !(GENRES as string[]).includes(g))}
+          />
 
           <section>
             <h2 className="text-xs uppercase tracking-widest text-gray-500 mb-4">
@@ -183,6 +187,7 @@ export default function Admin() {
           mix={editingMix}
           onSaved={handleSaved}
           onClose={() => setEditingMix(null)}
+          extraGenres={mixes.map((m) => m.genre).filter((g): g is string => g !== null && !(GENRES as string[]).includes(g))}
         />
       )}
     </div>

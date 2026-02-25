@@ -5,12 +5,16 @@ interface Props {
   value: string;
   onChange: (val: string) => void;
   disabled?: boolean;
+  extraGenres?: string[];
 }
 
 const CUSTOM = '__custom__';
 
-export default function GenreSelect({ value, onChange, disabled }: Props) {
-  const isCustom = value !== '' && !(GENRES as string[]).includes(value);
+export default function GenreSelect({ value, onChange, disabled, extraGenres }: Props) {
+  const allGenres: string[] = extraGenres
+    ? [...GENRES, ...extraGenres.filter((g) => !(GENRES as string[]).includes(g))]
+    : [...GENRES];
+  const isCustom = value !== '' && !allGenres.includes(value);
   const [showCustom, setShowCustom] = useState(isCustom);
 
   const handleSelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -32,7 +36,7 @@ export default function GenreSelect({ value, onChange, disabled }: Props) {
         className="input-field"
       >
         <option value="">— Select —</option>
-        {GENRES.map((g) => (
+        {allGenres.map((g) => (
           <option key={g} value={g}>{g}</option>
         ))}
         <option value={CUSTOM}>+ Custom…</option>

@@ -17,9 +17,10 @@ function formatDateInput(raw: string): string {
 
 interface Props {
   onUploaded: (mix: Mix) => void;
+  extraGenres?: string[];
 }
 
-export default function AdminPanel({ onUploaded }: Props) {
+export default function AdminPanel({ onUploaded, extraGenres }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [fileDuration, setFileDuration] = useState<number | null>(null);
   const [title, setTitle] = useState('');
@@ -168,7 +169,7 @@ export default function AdminPanel({ onUploaded }: Props) {
       {/* Genre */}
       <div className="flex flex-col gap-1">
         <label className="text-xs text-gray-400 uppercase tracking-wider">Genre</label>
-        <GenreSelect value={genre} onChange={setGenre} disabled={uploading} />
+        <GenreSelect value={genre} onChange={setGenre} disabled={uploading} extraGenres={extraGenres} />
       </div>
 
       {/* Tracklist */}
