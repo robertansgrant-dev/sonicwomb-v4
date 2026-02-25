@@ -105,10 +105,12 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
       if (!ctxRef.current) await setupAudio();
       if (ctxRef.current?.state === 'suspended') await ctxRef.current.resume();
       lastTimeRef.current = audio.currentTime;
+      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
       await audio.play();
       setPlaying(true);
     } else {
       flushListenTime();
+      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
       audio.pause();
       setPlaying(false);
     }
@@ -139,7 +141,10 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
       artist: mix.event || 'SonicWomb',
       album: 'SonicWomb',
     });
+    // Declare ownership early so Android never treats us as a new focus requester
+    navigator.mediaSession.playbackState = 'paused';
     navigator.mediaSession.setActionHandler('play', () => {
+      navigator.mediaSession.playbackState = 'playing';
       const resumeCtx = ctxRef.current?.state === 'suspended'
         ? ctxRef.current.resume()
         : Promise.resolve();
@@ -149,6 +154,7 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
         .catch(() => {});
     });
     navigator.mediaSession.setActionHandler('pause', () => {
+      navigator.mediaSession.playbackState = 'paused';
       flushListenTime();
       audioRef.current?.pause();
       setPlaying(false);
@@ -177,6 +183,7 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
     const start = async () => {
       if (!ctxRef.current) await setupAudio();
       if (ctxRef.current?.state === 'suspended') await ctxRef.current.resume();
+      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
       await audio.play();
       setPlaying(true);
     };
