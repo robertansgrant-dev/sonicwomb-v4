@@ -59,6 +59,18 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
     source.connect(analyser);
     analyser.connect(audioCtx.destination);
 
+    // Silent keep-alive: holds the AudioContext (and the page's audio focus)
+    // active while the player is open. Without this, audio.pause() causes
+    // the browser to release audio focus entirely, and the next audio.play()
+    // re-acquires it — triggering Android's notification-style beep.
+    const keepAlive = audioCtx.createOscillator();
+    keepAlive.frequency.value = 1; // 1 Hz — completely inaudible
+    const keepAliveGain = audioCtx.createGain();
+    keepAliveGain.gain.value = 0;
+    keepAlive.connect(keepAliveGain);
+    keepAliveGain.connect(audioCtx.destination);
+    keepAlive.start();
+
     ctxRef.current = audioCtx;
     analyserRef.current = analyser;
     sourceRef.current = source;
