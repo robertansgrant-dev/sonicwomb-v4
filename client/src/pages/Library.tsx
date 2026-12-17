@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useParams } from 'react-router-dom';
 import MixGrid from '../components/MixGrid';
 import { fetchMixes } from '../utils/api';
 import type { Mix } from '../types';
@@ -18,6 +19,8 @@ export default function Library({ currentMix, isPlayerPlaying, onPlay }: Props) 
   const [search, setSearch] = useState('');
   const [liveSeconds, setLiveSeconds] = useState(0);
   const liveSecondsRef = useRef(0);
+  const { mixId } = useParams();
+  const [highlightId, setHighlightId] = useState<number | null>(null);
 
   useEffect(() => {
     fetchMixes()
@@ -25,6 +28,19 @@ export default function Library({ currentMix, isPlayerPlaying, onPlay }: Props) 
       .catch(() => setError('Could not load mixes.'))
       .finally(() => setLoading(false));
   }, []);
+
+  // Shared link (/mix/:id): scroll to that card and highlight it briefly
+  useEffect(() => {
+    if (loading || !mixId) return;
+    const id = Number(mixId);
+    if (!mixes.some((m) => m.id === id)) return;
+    setHighlightId(id);
+    requestAnimationFrame(() => {
+      document.getElementById(`mix-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    const t = setTimeout(() => setHighlightId(null), 4000);
+    return () => clearTimeout(t);
+  }, [loading, mixId, mixes.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Reset live counter when the active mix changes
   useEffect(() => {
@@ -113,6 +129,7 @@ export default function Library({ currentMix, isPlayerPlaying, onPlay }: Props) 
           loading={loading}
           error={error}
           liveSeconds={liveSeconds}
+          highlightId={highlightId}
         />
       </div>
 

@@ -13,6 +13,7 @@ interface Props {
   loading?: boolean;
   error?: string | null;
   liveSeconds?: number;
+  highlightId?: number | null;
 }
 
 export default function MixGrid({
@@ -26,6 +27,7 @@ export default function MixGrid({
   loading,
   error,
   liveSeconds,
+  highlightId,
 }: Props) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -106,6 +108,7 @@ export default function MixGrid({
             onEdit={onEdit}
             isAdmin={isAdmin}
             liveSeconds={currentMix?.id === mix.id ? (liveSeconds ?? 0) : 0}
+            highlighted={highlightId === mix.id}
           />
         </div>
       ))}

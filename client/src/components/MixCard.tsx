@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Mix } from '../types';
 import { formatTime } from '../utils/waveform';
 
@@ -9,6 +10,7 @@ interface Props {
   onEdit?: (mix: Mix) => void;
   isAdmin?: boolean;
   liveSeconds?: number;
+  highlighted?: boolean;
 }
 
 const GENRE_COLORS: Record<string, string> = {
@@ -35,7 +37,31 @@ function formatTotalTime(seconds: number): string {
   return rh > 0 ? `${d}d ${rh}h` : `${d}d`;
 }
 
-export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAdmin, liveSeconds = 0 }: Props) {
+export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAdmin, liveSeconds = 0, highlighted }: Props) {
+  const [copied, setCopied] = useState(false);
+
+  const handleShare = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const url = `${window.location.origin}/mix/${mix.id}`;
+    // Native share sheet on mobile; clipboard copy elsewhere
+    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+      try {
+        await navigator.share({ title: mix.title, url });
+      } catch {
+        // user cancelled
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      window.prompt('Copy this link:', url);
+      return;
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   const genreColor = mix.genre ? (GENRE_COLORS[mix.genre] ?? '#aaaaaa') : '#aaaaaa';
   const dateFormatted = new Date(mix.date).toLocaleDateString('en-GB', {
     day: 'numeric',
@@ -45,7 +71,10 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAd
 
   return (
     <article
-      className="glass rounded-xl overflow-hidden cursor-pointer group transition-transform hover:scale-[1.02] active:scale-[0.98]"
+      id={`mix-${mix.id}`}
+      className={`glass rounded-xl overflow-hidden cursor-pointer group transition-all duration-700 hover:scale-[1.02] active:scale-[0.98] ${
+        highlighted ? 'ring-2 ring-cyan-400 shadow-[0_0_30px_rgba(34,211,238,0.6)]' : ''
+      }`}
       onClick={() => onPlay(mix)}
       aria-label={`Play ${mix.title}`}
     >
@@ -113,6 +142,16 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAd
               <span className="text-gray-600 ml-1">· {formatTotalTime((mix.total_seconds_played ?? 0) + liveSeconds)}</span>
             )}
           </span>
+
+          {!isAdmin && (
+            <button
+              onClick={handleShare}
+              aria-label={`Copy link to ${mix.title}`}
+              className="text-xs text-gray-400 hover:text-cyan-400 transition-colors px-2 py-0.5 rounded border border-white/10 hover:border-cyan-400/50"
+            >
+              {copied ? 'Link copied!' : 'Share'}
+            </button>
+          )}
 
           {isAdmin && (
             <div className="flex gap-2">

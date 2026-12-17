@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, NavLink, useLocation } from 'react-router-dom';
 import FractalBackground from './components/FractalBackground';
 import AudioPlayer from './components/AudioPlayer';
 import Home from './pages/Home';
@@ -9,13 +9,14 @@ import { incrementPlayCount } from './utils/api';
 import type { Mix } from './types';
 
 function Nav() {
+  const { pathname } = useLocation();
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `text-sm transition-colors ${isActive ? 'text-cyan-400' : 'text-gray-400 hover:text-white'}`;
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-6 py-4 glass border-b border-white/5">
       <div className="flex items-center gap-6">
-        <NavLink to="/" end className={linkClass}>
+        <NavLink to="/" end className={({ isActive }) => linkClass({ isActive: isActive || pathname.startsWith('/mix/') })}>
           Mixes
         </NavLink>
         <NavLink to="/Just_Fractals" className={linkClass}>
@@ -26,7 +27,7 @@ function Nav() {
         </NavLink>
       </div>
       <span className="hidden sm:block absolute left-1/2 -translate-x-1/2 text-base text-gray-400/75 font-bold tracking-wide colour-cycle">
-        Raw Unfiltered DJ Mixes
+        Raw Unfiltered Mixes by DJ Sinner-G (Scotland)
       </span>
     </nav>
   );
@@ -93,6 +94,7 @@ export default function App() {
       <Nav />
       <Routes>
         <Route path="/" element={<Library currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />
+        <Route path="/mix/:mixId" element={<Library currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />
         <Route path="/Just_Fractals" element={<Home currentMix={currentMix} onPlay={handlePlay} />} />
         <Route path="/admin" element={<Admin />} />
       </Routes>
