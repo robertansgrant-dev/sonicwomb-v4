@@ -9,3 +9,5 @@ server/uploads/
 *.db-wal
 .DS_Store
 Thumbs.db
+.vercel
+.env*
