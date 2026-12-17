@@ -11,6 +11,11 @@ export interface Mix {
   uploadDate: string;
   play_count: number;
   total_seconds_played: number;
+  sample_rate?: number | null;
+  bitrate?: number | null;
+  vbr?: number | null;
+  channels?: string | null;
+  bit_depth?: number | null;
 }
 
 export type Genre =

@@ -47,5 +47,24 @@ if (!cols.includes('sort_order')) {
 if (!cols.includes('total_seconds_played')) {
   db.exec('ALTER TABLE mixes ADD COLUMN total_seconds_played INTEGER NOT NULL DEFAULT 0');
 }
+// Audio quality, read from the file header (see lib/audioInfo.js)
+for (const [name, type] of [['sample_rate', 'INTEGER'], ['bitrate', 'INTEGER'], ['vbr', 'INTEGER'], ['channels', 'TEXT'], ['bit_depth', 'INTEGER']]) {
+  if (!cols.includes(name)) db.exec(`ALTER TABLE mixes ADD COLUMN ${name} ${type}`);
+}
+
+// Traffic counter: one row per page load. `visitor` is a hash that changes daily (no IPs stored).
+db.exec(`
+  CREATE TABLE IF NOT EXISTS visits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL,
+    day TEXT NOT NULL,
+    path TEXT NOT NULL,
+    mix_id INTEGER,
+    visitor TEXT NOT NULL,
+    source TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_visits_day ON visits(day);
+  CREATE INDEX IF NOT EXISTS idx_visits_visitor ON visits(visitor, path, ts);
+`);
 
 module.exports = db;

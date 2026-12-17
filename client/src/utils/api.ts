@@ -122,6 +122,49 @@ export async function fetchDiskUsage(): Promise<{ total: number; used: number; a
   return res.json();
 }
 
+export interface TrafficStats {
+  totals: Record<'today' | 'week' | 'month' | 'all', { visits: number; visitors: number }>;
+  daily: { day: string; visits: number; visitors: number }[];
+  topMixes: { id: number; title: string; opens: number }[];
+  sources: { source: string; visits: number }[];
+  since: string | null;
+}
+
+export class UnauthorizedError extends Error {}
+
+export async function fetchStats(): Promise<TrafficStats> {
+  const res = await fetch(`${BASE}/admin/stats`, { headers: authHeaders() });
+  if (res.status === 401) throw new UnauthorizedError('Session expired');
+  if (!res.ok) throw new Error('Failed to fetch stats');
+  return res.json();
+}
+
+const NO_TRACK_KEY = 'sw_no_track';
+
+// Marks this browser as the admin's so its visits aren't counted
+export function excludeThisBrowser(): void {
+  try {
+    localStorage.setItem(NO_TRACK_KEY, '1');
+  } catch {
+    // storage unavailable
+  }
+}
+
+export function trackVisit(): void {
+  try {
+    if (localStorage.getItem(NO_TRACK_KEY)) return;
+  } catch {
+    // storage unavailable — still count the visit
+  }
+  if (window.location.pathname.toLowerCase().startsWith('/admin')) return;
+  fetch(`${BASE}/track`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: window.location.pathname, referrer: document.referrer }),
+    keepalive: true,
+  }).catch(() => {});
+}
+
 export async function replaceFile(
   id: number,
   formData: FormData,

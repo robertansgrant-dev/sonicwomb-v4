@@ -3,7 +3,8 @@ import AdminPanel from '../components/AdminPanel';
 import MixGrid from '../components/MixGrid';
 import AudioPlayer from '../components/AudioPlayer';
 import EditMixModal from '../components/EditMixModal';
-import { fetchMixes, deleteMix, login, fetchDiskUsage, reorderMixes } from '../utils/api';
+import TrafficStats from '../components/TrafficStats';
+import { fetchMixes, deleteMix, login, fetchDiskUsage, reorderMixes, excludeThisBrowser } from '../utils/api';
 import type { Mix } from '../types';
 import { GENRES } from '../types';
 
@@ -32,6 +33,7 @@ export default function Admin() {
 
   useEffect(() => {
     if (token) {
+      excludeThisBrowser();
       loadMixes();
       fetchDiskUsage().then(setDisk).catch(() => null);
     }
@@ -60,6 +62,11 @@ export default function Admin() {
     setToken(null);
     setMixes([]);
   }, []);
+
+  const handleUnauthorized = useCallback(() => {
+    handleLogout();
+    setLoginError('Your session expired. Please log in again.');
+  }, [handleLogout]);
 
   const handleUploaded = useCallback((mix: Mix) => {
     setMixes((prev) => [mix, ...prev]);
@@ -139,6 +146,8 @@ export default function Admin() {
             onUploaded={handleUploaded}
             extraGenres={mixes.map((m) => m.genre).filter((g): g is string => g !== null && !(GENRES as string[]).includes(g))}
           />
+
+          <TrafficStats onUnauthorized={handleUnauthorized} />
 
           <section>
             <h2 className="text-xs uppercase tracking-widest text-gray-500 mb-4">

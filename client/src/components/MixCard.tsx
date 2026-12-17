@@ -126,6 +126,21 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAd
             )}
           </div>
         )}
+        {isAdmin && mix.sample_rate != null && (() => {
+          const lowQuality = (mix.bitrate != null && mix.bitrate < 128) || mix.sample_rate < 44100;
+          const parts = [
+            mix.bit_depth ? `${mix.bit_depth}-bit` : null,
+            mix.bitrate != null ? `${mix.bit_depth || !mix.vbr ? '' : '~'}${mix.bitrate} kbps${mix.bit_depth ? '' : mix.vbr ? ' VBR' : ' CBR'}` : null,
+            `${mix.sample_rate / 1000} kHz`,
+            mix.channels,
+          ].filter(Boolean);
+          return (
+            <div className={`text-xs ${lowQuality ? 'text-amber-400' : 'text-gray-500'}`}>
+              {parts.join(' · ')}
+              {lowQuality && ' · low quality'}
+            </div>
+          );
+        })()}
 
         {/* Play indicator */}
         <div className="flex items-center justify-between mt-1">

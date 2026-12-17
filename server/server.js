@@ -8,6 +8,8 @@ const jwt = require('jsonwebtoken');
 
 const mixesRouter = require('./routes/mixes');
 const uploadRouter = require('./routes/upload');
+const statsRouter = require('./routes/stats');
+const { backfillAudioInfo } = require('./db/audioInfo');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -85,6 +87,7 @@ app.use((req, _res, next) => {
 // Routes
 app.use('/api/mixes', mixesRouter);
 app.use('/api/mixes', uploadRouter);
+app.use('/api', statsRouter);
 
 // Serve client build in production
 if (process.env.NODE_ENV === 'production') {
@@ -102,6 +105,8 @@ app.use((err, _req, res, _next) => {
   }
   res.status(500).json({ error: err.message || 'Internal server error' });
 });
+
+backfillAudioInfo();
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`SonicWomb server running on http://0.0.0.0:${PORT}`);
