@@ -133,12 +133,22 @@ export default function Admin() {
       <div className="max-w-7xl mx-auto px-4 pt-20 pb-64">
         <div className="flex items-center justify-between mb-8">
           <h1 className="text-3xl font-black text-cyan-400">Admin Panel</h1>
-          <button
-            onClick={handleLogout}
-            className="text-xs text-gray-400 hover:text-white transition-colors px-3 py-1 rounded border border-gray-700 hover:border-gray-500"
-          >
-            Logout
-          </button>
+          <div className="flex items-center gap-2">
+            <a
+              href="https://search.google.com/search-console?resource_id=https%3A%2F%2Fwww.sonicwomb.com%2F"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-cyan-400 hover:text-cyan-300 transition-colors px-3 py-1 rounded border border-cyan-400/30 hover:border-cyan-300/50"
+            >
+              Google Search Console ↗
+            </a>
+            <button
+              onClick={handleLogout}
+              className="text-xs text-gray-400 hover:text-white transition-colors px-3 py-1 rounded border border-gray-700 hover:border-gray-500"
+            >
+              Logout
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-col gap-10">
