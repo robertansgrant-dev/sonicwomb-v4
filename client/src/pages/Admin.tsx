@@ -4,7 +4,7 @@ import MixGrid from '../components/MixGrid';
 import AudioPlayer from '../components/AudioPlayer';
 import EditMixModal from '../components/EditMixModal';
 import TrafficStats from '../components/TrafficStats';
-import { fetchMixes, deleteMix, login, fetchDiskUsage, reorderMixes, excludeThisBrowser } from '../utils/api';
+import { fetchMixes, deleteMix, login, fetchDiskUsage, reorderMixes, excludeThisBrowser, setMixOnline, UnauthorizedError } from '../utils/api';
 import type { Mix } from '../types';
 import { GENRES } from '../types';
 
@@ -81,6 +81,20 @@ export default function Admin() {
     setMixes(reordered);
     reorderMixes(reordered.map((m) => m.id)).catch(() => null);
   }, []);
+
+  const handleToggleOnline = useCallback(async (mix: Mix) => {
+    const online = mix.online === 0;
+    const apply = (value: number) =>
+      setMixes((prev) => prev.map((m) => (m.id === mix.id ? { ...m, online: value } : m)));
+    apply(online ? 1 : 0);
+    try {
+      await setMixOnline(mix.id, online);
+    } catch (err) {
+      apply(online ? 0 : 1);
+      if (err instanceof UnauthorizedError) handleUnauthorized();
+      else alert(err instanceof Error ? err.message : 'Could not change online status');
+    }
+  }, [handleUnauthorized]);
 
   const handleDelete = useCallback(async (id: number) => {
     try {
@@ -169,6 +183,7 @@ export default function Admin() {
               onPlay={(m) => setCurrentMix((prev) => (prev?.id === m.id ? null : m))}
               onDelete={handleDelete}
               onEdit={setEditingMix}
+              onToggleOnline={handleToggleOnline}
               onReorder={handleReorder}
               isAdmin
               loading={loading}

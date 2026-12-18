@@ -47,6 +47,9 @@ if (!cols.includes('sort_order')) {
 if (!cols.includes('total_seconds_played')) {
   db.exec('ALTER TABLE mixes ADD COLUMN total_seconds_played INTEGER NOT NULL DEFAULT 0');
 }
+if (!cols.includes('online')) {
+  db.exec('ALTER TABLE mixes ADD COLUMN online INTEGER NOT NULL DEFAULT 1');
+}
 // Audio quality, read from the file header (see lib/audioInfo.js)
 for (const [name, type] of [['sample_rate', 'INTEGER'], ['bitrate', 'INTEGER'], ['vbr', 'INTEGER'], ['channels', 'TEXT'], ['bit_depth', 'INTEGER']]) {
   if (!cols.includes(name)) db.exec(`ALTER TABLE mixes ADD COLUMN ${name} ${type}`);

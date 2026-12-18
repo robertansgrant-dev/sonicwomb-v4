@@ -8,6 +8,7 @@ interface Props {
   onPlay: (mix: Mix) => void;
   onDelete?: (id: number) => void;
   onEdit?: (mix: Mix) => void;
+  onToggleOnline?: (mix: Mix) => void;
   isAdmin?: boolean;
   liveSeconds?: number;
   highlighted?: boolean;
@@ -37,8 +38,11 @@ function formatTotalTime(seconds: number): string {
   return rh > 0 ? `${d}d ${rh}h` : `${d}d`;
 }
 
-export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAdmin, liveSeconds = 0, highlighted }: Props) {
+export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onToggleOnline, isAdmin, liveSeconds = 0, highlighted }: Props) {
   const [copied, setCopied] = useState(false);
+  const offline = mix.online === 0;
+  // Visitors can't play offline mixes; the admin can still preview them
+  const playable = isAdmin || !offline;
 
   const handleShare = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -72,11 +76,11 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAd
   return (
     <article
       id={`mix-${mix.id}`}
-      className={`glass rounded-xl overflow-hidden cursor-pointer group transition-all duration-700 hover:scale-[1.02] active:scale-[0.98] ${
-        highlighted ? 'ring-2 ring-cyan-400 shadow-[0_0_30px_rgba(34,211,238,0.6)]' : ''
-      }`}
-      onClick={() => onPlay(mix)}
-      aria-label={`Play ${mix.title}`}
+      className={`glass rounded-xl overflow-hidden group transition-all duration-700 ${
+        playable ? 'cursor-pointer hover:scale-[1.02] active:scale-[0.98]' : 'cursor-default'
+      } ${highlighted ? 'ring-2 ring-cyan-400 shadow-[0_0_30px_rgba(34,211,238,0.6)]' : ''}`}
+      onClick={playable ? () => onPlay(mix) : undefined}
+      aria-label={playable ? `Play ${mix.title}` : `${mix.title} (offline)`}
     >
       {/* Genre accent bar */}
       <div
@@ -86,9 +90,18 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAd
 
       <div className="p-4 flex flex-col gap-2">
         {/* Title */}
-        <h3 className="text-white font-bold text-base leading-tight truncate group-hover:text-cyan-400 transition-colors">
-          {mix.title}
-        </h3>
+        <div className="flex items-start gap-2">
+          <h3 className={`font-bold text-base leading-tight truncate transition-colors ${
+            playable ? 'text-white group-hover:text-cyan-400' : 'text-gray-400'
+          }`}>
+            {mix.title}
+          </h3>
+          {offline && (
+            <span className="ml-auto shrink-0 text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-gray-600 text-gray-400">
+              Offline
+            </span>
+          )}
+        </div>
 
         {/* Meta */}
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-400">
@@ -124,6 +137,20 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAd
                 {(mix.filesize / 1024 / 1024).toFixed(1)} MB
               </span>
             )}
+            {onToggleOnline && (
+              <button
+                onClick={(e) => { e.stopPropagation(); onToggleOnline(mix); }}
+                aria-pressed={!offline}
+                title={offline ? 'Hidden from play on the public site. Click to put online.' : 'Playable on the public site. Click to take offline.'}
+                className={`ml-auto text-xs font-semibold px-2 py-0.5 rounded border transition-colors ${
+                  offline
+                    ? 'text-gray-400 border-gray-600 hover:text-white hover:border-gray-400'
+                    : 'text-cyan-400 border-cyan-400/40 hover:border-cyan-300'
+                }`}
+              >
+                {offline ? '○ Offline' : '● Online'}
+              </button>
+            )}
           </div>
         )}
         {isAdmin && mix.sample_rate != null && (() => {
@@ -146,10 +173,10 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, isAd
         <div className="flex items-center justify-between mt-1">
           <span
             className={`text-xs font-medium transition-colors ${
-              isPlaying ? 'text-cyan-400' : 'text-gray-600 group-hover:text-gray-400'
+              isPlaying ? 'text-cyan-400' : playable ? 'text-gray-600 group-hover:text-gray-400' : 'text-gray-700'
             }`}
           >
-            {isPlaying ? '▶ Now Playing' : '▶ Play'}
+            {isPlaying ? '▶ Now Playing' : playable ? '▶ Play' : '▶ Unavailable'}
           </span>
           <span className="text-xs text-gray-400 ml-auto mr-2">
             {mix.play_count ?? 0} {(mix.play_count ?? 0) === 1 ? 'play' : 'plays'}

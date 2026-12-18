@@ -9,7 +9,7 @@ const auth = require('../middleware/auth');
 router.get('/', (req, res) => {
   try {
     const mixes = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth FROM mixes ORDER BY COALESCE(sort_order, 9999) ASC'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online FROM mixes ORDER BY COALESCE(sort_order, 9999) ASC'
     ).all();
     res.json(mixes);
   } catch (err) {
@@ -44,6 +44,21 @@ router.post('/:id/play', (req, res) => {
   } catch (err) {
     console.error('Error incrementing play count:', err);
     res.status(500).json({ error: 'Failed to increment play count' });
+  }
+});
+
+// PATCH /api/mixes/:id/online — take a mix online/offline (admin)
+router.patch('/:id/online', auth, (req, res) => {
+  const { id } = req.params;
+  const { online } = req.body;
+  if (typeof online !== 'boolean') return res.status(400).json({ error: 'online must be true or false' });
+  try {
+    const result = db.prepare('UPDATE mixes SET online = ? WHERE id = ?').run(online ? 1 : 0, id);
+    if (!result.changes) return res.status(404).json({ error: 'Mix not found' });
+    res.json({ online });
+  } catch (err) {
+    console.error('Error updating online status:', err);
+    res.status(500).json({ error: 'Failed to update online status' });
   }
 });
 
@@ -107,7 +122,7 @@ router.patch('/:id', auth, (req, res) => {
     );
 
     const updated = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth FROM mixes WHERE id = ?'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online FROM mixes WHERE id = ?'
     ).get(id);
 
     res.json(updated);

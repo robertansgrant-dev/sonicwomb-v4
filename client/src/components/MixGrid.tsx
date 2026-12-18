@@ -8,6 +8,7 @@ interface Props {
   onPlay: (mix: Mix) => void;
   onDelete?: (id: number) => void;
   onEdit?: (mix: Mix) => void;
+  onToggleOnline?: (mix: Mix) => void;
   onReorder?: (reordered: Mix[]) => void;
   isAdmin?: boolean;
   loading?: boolean;
@@ -22,6 +23,7 @@ export default function MixGrid({
   onPlay,
   onDelete,
   onEdit,
+  onToggleOnline,
   onReorder,
   isAdmin,
   loading,
@@ -106,6 +108,7 @@ export default function MixGrid({
             onPlay={onPlay}
             onDelete={onDelete}
             onEdit={onEdit}
+            onToggleOnline={onToggleOnline}
             isAdmin={isAdmin}
             liveSeconds={currentMix?.id === mix.id ? (liveSeconds ?? 0) : 0}
             highlighted={highlightId === mix.id}

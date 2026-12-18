@@ -204,6 +204,16 @@ export async function replaceFile(
   });
 }
 
+export async function setMixOnline(id: number, online: boolean): Promise<void> {
+  const res = await fetch(`${BASE}/mixes/${id}/online`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ online }),
+  });
+  if (res.status === 401) throw new UnauthorizedError('Session expired');
+  if (!res.ok) throw new Error('Failed to update online status');
+}
+
 export async function reorderMixes(ids: number[]): Promise<void> {
   const res = await fetch(`${BASE}/mixes/reorder`, {
     method: 'PATCH',

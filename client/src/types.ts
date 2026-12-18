@@ -16,6 +16,7 @@ export interface Mix {
   vbr?: number | null;
   channels?: string | null;
   bit_depth?: number | null;
+  online?: number;
 }
 
 export type Genre =
