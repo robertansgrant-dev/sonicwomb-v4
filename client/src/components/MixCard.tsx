@@ -76,21 +76,12 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
   return (
     <article
       id={`mix-${mix.id}`}
-      className={`relative glass rounded-xl overflow-hidden group transition-all duration-700 ${
+      className={`glass rounded-xl overflow-hidden group transition-all duration-700 ${
         playable ? 'cursor-pointer hover:scale-[1.02] active:scale-[0.98]' : 'cursor-default'
       } ${highlighted ? 'ring-2 ring-cyan-400 shadow-[0_0_30px_rgba(34,211,238,0.6)]' : ''}`}
       onClick={playable ? () => onPlay(mix) : undefined}
       aria-label={playable ? `Play ${mix.title}` : `${mix.title} (offline)`}
     >
-      {/* Public offline notice, centred over the card */}
-      {offline && !isAdmin && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-          <span className="offline-flash text-sm font-black uppercase tracking-wider px-2.5 py-1 rounded border-2 border-red-500 text-red-400 bg-black/80">
-            Offline
-          </span>
-        </div>
-      )}
-
       {/* Genre accent bar */}
       <div
         className="h-0.5 w-full"
@@ -185,7 +176,9 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
               isPlaying ? 'text-cyan-400' : playable ? 'text-gray-600 group-hover:text-gray-400' : 'text-gray-700'
             }`}
           >
-            {isPlaying ? '▶ Now Playing' : playable ? '▶ Play' : '▶ Unavailable'}
+            {isPlaying ? '▶ Now Playing' : playable ? '▶ Play' : (
+              <>▶ <span className="offline-flash text-red-400">Offline</span></>
+            )}
           </span>
           <span className="text-xs text-gray-400 ml-auto mr-2">
             {mix.play_count ?? 0} {(mix.play_count ?? 0) === 1 ? 'play' : 'plays'}
