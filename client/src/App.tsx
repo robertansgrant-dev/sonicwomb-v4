@@ -47,10 +47,6 @@ function Nav() {
           Admin
         </NavLink>
       </div>
-      {/* Centred in the space beside the links so it never overlaps them */}
-      <span className="hidden lg:block flex-1 min-w-0 truncate text-center pl-6 text-base text-gray-400/75 font-bold tracking-wide colour-cycle">
-        -Divine Crenulations to all Bipedal Humanoids-
-      </span>
     </nav>
   );
 }

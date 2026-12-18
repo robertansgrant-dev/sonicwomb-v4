@@ -82,7 +82,9 @@ export default function Library({ kind, currentMix, isPlayerPlaying, onPlay }: P
   return (
     <div className="library-page min-h-screen text-white">
       <div className="max-w-7xl mx-auto px-4 pt-20 pb-32" style={playerPadding(currentMix !== null)}>
-        <h1 className="text-3xl font-black text-cyan-400/70 mb-6 colour-cycle">{KINDS[kind].plural}</h1>
+        <p className="text-center text-base text-gray-400/75 font-bold tracking-wide colour-cycle mb-6">
+          -Divine Crenulations to all Bipedal Humanoids-
+        </p>
 
         {/* Filters */}
         <div className="flex flex-wrap gap-3 mb-6">
@@ -120,9 +122,9 @@ export default function Library({ kind, currentMix, isPlayerPlaying, onPlay }: P
               Clear filters
             </button>
           )}
-          <span className="ml-auto text-xs text-gray-600 self-center">
-            {filtered.length} {(filtered.length !== 1 ? KINDS[kind].plural : KINDS[kind].label).toLowerCase()}
-          </span>
+          <h1 className="ml-auto self-center text-2xl font-black text-cyan-400/70 colour-cycle whitespace-nowrap">
+            {filtered.length} {filtered.length !== 1 ? KINDS[kind].plural : KINDS[kind].label}
+          </h1>
         </div>
 
         <MixGrid
