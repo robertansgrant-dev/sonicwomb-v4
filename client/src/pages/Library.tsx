@@ -81,10 +81,7 @@ export default function Library({ kind, currentMix, isPlayerPlaying, onPlay }: P
 
   return (
     <div className="library-page min-h-screen text-white">
-      <div className="max-w-7xl mx-auto px-4 pt-20 pb-32" style={playerPadding(currentMix !== null)}>
-        <p className="text-center text-base text-gray-400/75 font-bold tracking-wide colour-cycle mb-6">
-          -Divine Crenulations to all Bipedal Humanoids-
-        </p>
+      <div className="max-w-7xl mx-auto px-4 pt-[230px] pb-32" style={playerPadding(currentMix !== null)}>
 
         {/* Filters */}
         <div className="flex flex-wrap gap-3 mb-6">

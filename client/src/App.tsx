@@ -13,12 +13,21 @@ import { PLAYER_AT_TOP, PLAYER_HEIGHT } from './utils/layout';
 function Nav() {
   const { pathname } = useLocation();
   const navRef = useRef<HTMLElement>(null);
+  const linksRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const [titleFits, setTitleFits] = useState(false);
 
-  // Publish the nav's height as --nav-h so the player can sit directly beneath it
+  // Publish the nav's height as --nav-h so the player can sit directly beneath it,
+  // and only show the centred title when it clears the links
   useLayoutEffect(() => {
     const nav = navRef.current;
     if (!nav) return;
-    const update = () => document.documentElement.style.setProperty('--nav-h', `${nav.offsetHeight}px`);
+    const update = () => {
+      document.documentElement.style.setProperty('--nav-h', `${nav.offsetHeight}px`);
+      const links = linksRef.current?.getBoundingClientRect();
+      const title = titleRef.current?.getBoundingClientRect();
+      if (links && title) setTitleFits(title.left > links.right + 24);
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(nav);
@@ -28,8 +37,8 @@ function Nav() {
     `text-xs sm:text-sm whitespace-nowrap transition-colors ${isActive ? 'text-cyan-400' : 'text-gray-400 hover:text-white'}`;
 
   return (
-    <nav ref={navRef} className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 sm:px-6 py-2 glass border-b border-white/5">
-      <div className="flex items-center gap-3 sm:gap-6 overflow-x-auto">
+    <nav ref={navRef} className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 sm:px-6 py-1 glass border-b border-white/5">
+      <div ref={linksRef} className="flex items-center gap-3 sm:gap-6 overflow-x-auto">
         {KIND_ORDER.map((k) => (
           <NavLink
             key={k}
@@ -47,6 +56,16 @@ function Nav() {
           Admin
         </NavLink>
       </div>
+      {/* Centred on the page (so it lines up with the middle of the cards); hidden when it would hit the links */}
+      <span
+        ref={titleRef}
+        aria-hidden={!titleFits}
+        className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-base text-gray-400/75 font-bold tracking-wide colour-cycle pointer-events-none ${
+          titleFits ? '' : 'invisible'
+        }`}
+      >
+        -Divine Crenulations to all Bipedal Humanoids-
+      </span>
     </nav>
   );
 }
@@ -87,7 +106,8 @@ export default function App() {
           pointerEvents: 'none',
         }}
       />
-      {/* Sonicwomb image behind the player — z-49 so the glass backdrop-filter blurs it */}
+      {/* Sonicwomb image: behind the player while it's open (z-49, blurred by its glass);
+          otherwise behind the page so the cards pass over it */}
       <img
         src="/sonicwomb.jpg"
         alt=""
@@ -100,7 +120,7 @@ export default function App() {
           width: '100%',
           height: PLAYER_AT_TOP ? `${PLAYER_HEIGHT}px` : '200px',
           objectFit: 'contain',
-          zIndex: 49,
+          zIndex: currentMix ? 49 : -1,
           mixBlendMode: 'screen',
           animation: 'colour-cycle 8s linear infinite',
           clipPath: 'inset(8px 0)',
