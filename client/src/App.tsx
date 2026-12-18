@@ -64,7 +64,7 @@ function Nav() {
           titleFits ? '' : 'invisible'
         }`}
       >
-        -Divine Crenulations to all Bipedal Humanoids-
+        {'-<Divine Crenulations>-'}
       </span>
     </nav>
   );
