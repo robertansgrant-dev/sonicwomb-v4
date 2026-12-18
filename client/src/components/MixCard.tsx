@@ -176,9 +176,7 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
               isPlaying ? 'text-cyan-400' : playable ? 'text-gray-600 group-hover:text-gray-400' : 'text-gray-700'
             }`}
           >
-            {isPlaying ? '▶ Now Playing' : playable ? '▶ Play' : (
-              <>▶ <span className="offline-flash text-red-400">Offline</span></>
-            )}
+            {isPlaying ? '▶ Now Playing' : '▶ Play'}
           </span>
           <span className="text-xs text-gray-400 ml-auto mr-2">
             {mix.play_count ?? 0} {(mix.play_count ?? 0) === 1 ? 'play' : 'plays'}
@@ -186,6 +184,10 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
               <span className="text-gray-600 ml-1">· {formatTotalTime((mix.total_seconds_played ?? 0) + liveSeconds)}</span>
             )}
           </span>
+
+          {offline && !isAdmin && (
+            <span className="offline-flash text-xs font-medium text-red-400 mr-2">Offline</span>
+          )}
 
           {!isAdmin && (
             <button
