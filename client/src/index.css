@@ -13,6 +13,8 @@
     font-family: 'Courier New', Courier, monospace;
     /* Courier New only has regular and bold; regular is too thin on the dark background */
     font-weight: 700;
+    /* Thicken beyond Courier's heaviest weight with an outline in the text's own colour */
+    -webkit-text-stroke: 0.5px currentColor;
     min-height: 100vh;
   }
 
