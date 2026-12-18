@@ -76,12 +76,21 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
   return (
     <article
       id={`mix-${mix.id}`}
-      className={`glass rounded-xl overflow-hidden group transition-all duration-700 ${
+      className={`relative glass rounded-xl overflow-hidden group transition-all duration-700 ${
         playable ? 'cursor-pointer hover:scale-[1.02] active:scale-[0.98]' : 'cursor-default'
       } ${highlighted ? 'ring-2 ring-cyan-400 shadow-[0_0_30px_rgba(34,211,238,0.6)]' : ''}`}
       onClick={playable ? () => onPlay(mix) : undefined}
       aria-label={playable ? `Play ${mix.title}` : `${mix.title} (offline)`}
     >
+      {/* Public offline notice, centred over the card */}
+      {offline && !isAdmin && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+          <span className="offline-flash text-sm font-black uppercase tracking-wider px-2.5 py-1 rounded border-2 border-red-500 text-red-400 bg-black/80">
+            Offline
+          </span>
+        </div>
+      )}
+
       {/* Genre accent bar */}
       <div
         className="h-0.5 w-full"
@@ -96,7 +105,7 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
           }`}>
             {mix.title}
           </h3>
-          {offline && (
+          {offline && isAdmin && (
             <span className="ml-auto shrink-0 text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-gray-600 text-gray-400">
               Offline
             </span>

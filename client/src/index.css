@@ -58,6 +58,11 @@
   100% { filter: hue-rotate(360deg) saturate(3) brightness(1.6); }
 }
 
+@keyframes offline-flash {
+  0%, 49%   { opacity: 1; }
+  50%, 100% { opacity: 0.2; }
+}
+
 @layer components {
   .glass {
     background: rgba(10, 10, 10, 0.75);
@@ -77,6 +82,13 @@
 
   .colour-cycle {
     animation: colour-cycle 6s linear infinite;
+  }
+
+  .offline-flash {
+    animation: offline-flash 1.2s step-end infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .offline-flash { animation: none; }
   }
 
   .input-field {
