@@ -11,6 +11,8 @@
     @apply bg-black text-white;
     /* Trial: Courier New to match the SONICWOMB logo. Previous: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif */
     font-family: 'Courier New', Courier, monospace;
+    /* Courier New only has regular and bold; regular is too thin on the dark background */
+    font-weight: 700;
     min-height: 100vh;
   }
 

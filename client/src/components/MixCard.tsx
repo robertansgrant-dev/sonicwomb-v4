@@ -176,7 +176,7 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
         {/* Play indicator */}
         <div className="flex items-center justify-between mt-1">
           <span
-            className={`text-xs font-medium transition-colors ${
+            className={`text-xs font-bold transition-colors ${
               isPlaying ? 'text-cyan-400' : playable ? 'text-gray-600 group-hover:text-gray-400' : 'text-gray-700'
             }`}
           >
@@ -190,7 +190,7 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
           </span>
 
           {offline && !isAdmin && (
-            <span className="offline-flash text-xs font-medium text-red-400 mr-2">Offline</span>
+            <span className="offline-flash text-xs font-bold text-red-400 mr-2">Offline</span>
           )}
 
           {!isAdmin && (

@@ -73,6 +73,7 @@ export default function Admin() {
   const handleUploaded = useCallback((mix: Mix) => {
     setMixes((prev) => [mix, ...prev]);
     setTab(kindOf(mix));
+    fetchDiskUsage().then(setDisk).catch(() => null);
   }, []);
 
   const handleSaved = useCallback((updated: Mix) => {
@@ -176,9 +177,28 @@ export default function Admin() {
             onKindChange={setTab}
             onUploaded={handleUploaded}
             extraGenres={mixes.map((m) => m.genre).filter((g): g is string => g !== null && !(GENRES as string[]).includes(g))}
+            footer={disk && (() => {
+              const usedGb = (disk.used / 1024 ** 3).toFixed(1);
+              const totalGb = (disk.total / 1024 ** 3).toFixed(1);
+              const pct = Math.round((disk.used / disk.total) * 100);
+              const barColor = pct >= 90 ? 'bg-red-500' : pct >= 75 ? 'bg-yellow-400' : 'bg-cyan-400';
+              return (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between text-xs text-gray-400 uppercase tracking-wider">
+                    <span>Storage</span>
+                    <span className="tabular-nums">{usedGb} GB / {totalGb} GB used ({pct}%)</span>
+                  </div>
+                  <div className="w-full bg-gray-800 rounded-full h-2.5 overflow-hidden">
+                    <div
+                      className={`h-2.5 rounded-full transition-all duration-500 ${barColor}`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-gray-500">{(disk.available / 1024 ** 3).toFixed(1)} GB free</p>
+                </div>
+              );
+            })()}
           />
-
-          <TrafficStats onUnauthorized={handleUnauthorized} />
 
           <section>
             <div className="flex gap-2 mb-4" role="tablist">
@@ -214,27 +234,7 @@ export default function Admin() {
             />
           </section>
 
-          {disk && (() => {
-            const usedGb = (disk.used / 1024 ** 3).toFixed(1);
-            const totalGb = (disk.total / 1024 ** 3).toFixed(1);
-            const pct = Math.round((disk.used / disk.total) * 100);
-            const barColor = pct >= 90 ? 'bg-red-500' : pct >= 75 ? 'bg-yellow-400' : 'bg-cyan-400';
-            return (
-              <div className="glass rounded-xl px-5 py-4 flex flex-col gap-2 max-w-lg">
-                <div className="flex items-center justify-between text-xs text-gray-400 uppercase tracking-wider">
-                  <span>Storage</span>
-                  <span className="tabular-nums">{usedGb} GB / {totalGb} GB used ({pct}%)</span>
-                </div>
-                <div className="w-full bg-gray-800 rounded-full h-2.5 overflow-hidden">
-                  <div
-                    className={`h-2.5 rounded-full transition-all duration-500 ${barColor}`}
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-                <p className="text-xs text-gray-500">{(disk.available / 1024 ** 3).toFixed(1)} GB free</p>
-              </div>
-            );
-          })()}
+          <TrafficStats onUnauthorized={handleUnauthorized} />
         </div>
       </div>
 

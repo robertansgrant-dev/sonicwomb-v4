@@ -21,9 +21,10 @@ interface Props {
   onKindChange: (kind: MixKind) => void;
   onUploaded: (mix: Mix) => void;
   extraGenres?: string[];
+  footer?: React.ReactNode; // shown at the bottom of the upload box (e.g. storage usage)
 }
 
-export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres }: Props) {
+export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres, footer }: Props) {
   const [bpm, setBpm] = useState('');
   const [musicalKey, setMusicalKey] = useState('');
   const [label, setLabel] = useState('');
@@ -289,6 +290,7 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
       >
         {uploading ? 'Uploading…' : `Upload ${KINDS[kind].label}`}
       </button>
+      {footer && <div className="border-t border-white/10 pt-4 mt-1">{footer}</div>}
     </form>
   );
 }
