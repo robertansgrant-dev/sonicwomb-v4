@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef } from 'react';
 import { updateMix, replaceFile } from '../utils/api';
 import type { Mix } from '../types';
+import { KINDS, kindOf } from '../types';
 import GenreSelect from './GenreSelect';
 
 function toDisplay(yyyymmdd: string): string {
@@ -34,7 +35,8 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
   const [bpm, setBpm] = useState(mix.bpm != null ? String(mix.bpm) : '');
   const [musicalKey, setMusicalKey] = useState(mix.musical_key ?? '');
   const [label, setLabel] = useState(mix.label ?? '');
-  const isTrack = mix.kind === 'track';
+  const kind = kindOf(mix);
+  const isTrack = kind === 'track';
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newFile, setNewFile] = useState<File | null>(null);
@@ -119,7 +121,7 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-cyan-400 font-bold text-lg">Edit {isTrack ? 'Track' : 'Mix'}</h2>
+          <h2 className="text-cyan-400 font-bold text-lg">Edit {KINDS[kind].label}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -191,7 +193,7 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
           </>
         ) : (
         <div className="flex flex-col gap-1">
-          <label className="text-xs text-gray-400 uppercase tracking-wider">Event</label>
+          <label className="text-xs text-gray-400 uppercase tracking-wider">{kind === 'field' ? 'Location' : 'Event'}</label>
           <input
             type="text"
             value={event}
@@ -208,7 +210,7 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
           <GenreSelect value={genre} onChange={setGenre} disabled={saving} extraGenres={extraGenres} />
         </div>
 
-        {!isTrack && <div className="flex flex-col gap-1">
+        {kind === 'mix' && <div className="flex flex-col gap-1">
           <label className="text-xs text-gray-400 uppercase tracking-wider">Tracklist</label>
           <textarea
             value={tracklist}

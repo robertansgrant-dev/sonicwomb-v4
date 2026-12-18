@@ -112,7 +112,7 @@ export default function TrafficStats({ onUnauthorized }: Props) {
                 <li key={m.id} className="flex justify-between gap-3">
                   <span className="truncate text-gray-300">
                     {m.title}
-                    {m.kind === 'track' && <span className="text-gray-600"> · track</span>}
+                    {m.kind && m.kind !== 'mix' && <span className="text-gray-600"> · {m.kind === 'field' ? 'field recording' : m.kind}</span>}
                   </span>
                   <span className="tabular-nums text-gray-400">{m.opens}</span>
                 </li>

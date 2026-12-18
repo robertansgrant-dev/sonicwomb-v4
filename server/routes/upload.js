@@ -47,7 +47,7 @@ router.post('/', auth, upload.single('file'), (req, res) => {
   }
 
   const { title, date, event, genre, tracklist, duration, musical_key, label } = req.body;
-  const kind = req.body.kind === 'track' ? 'track' : 'mix';
+  const kind = ['mix', 'field', 'track'].includes(req.body.kind) ? req.body.kind : 'mix';
 
   if (!title || !title.trim()) {
     fs.unlinkSync(req.file.path);

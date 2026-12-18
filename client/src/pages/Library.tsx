@@ -3,7 +3,8 @@ import { useParams } from 'react-router-dom';
 import MixGrid from '../components/MixGrid';
 import { fetchMixes } from '../utils/api';
 import type { Mix, MixKind } from '../types';
-import { GENRES } from '../types';
+import { GENRES, KINDS, kindOf } from '../types';
+import { playerPadding } from '../utils/layout';
 
 interface Props {
   kind: MixKind;
@@ -25,8 +26,8 @@ export default function Library({ kind, currentMix, isPlayerPlaying, onPlay }: P
 
   useEffect(() => {
     fetchMixes()
-      .then((all) => setMixes(all.filter((m) => (m.kind ?? 'mix') === kind)))
-      .catch(() => setError(`Could not load ${kind}s.`))
+      .then((all) => setMixes(all.filter((m) => kindOf(m) === kind)))
+      .catch(() => setError(`Could not load ${KINDS[kind].plural.toLowerCase()}.`))
       .finally(() => setLoading(false));
   }, [kind]);
 
@@ -80,8 +81,8 @@ export default function Library({ kind, currentMix, isPlayerPlaying, onPlay }: P
 
   return (
     <div className="library-page min-h-screen text-white">
-      <div className="max-w-7xl mx-auto px-4 pt-20 pb-32">
-        <h1 className="text-3xl font-black text-cyan-400/70 mb-6 colour-cycle">{kind === 'track' ? 'Tracks' : 'Mixes'}</h1>
+      <div className="max-w-7xl mx-auto px-4 pt-20 pb-32" style={playerPadding(currentMix !== null)}>
+        <h1 className="text-3xl font-black text-cyan-400/70 mb-6 colour-cycle">{KINDS[kind].plural}</h1>
 
         {/* Filters */}
         <div className="flex flex-wrap gap-3 mb-6">
@@ -120,9 +121,7 @@ export default function Library({ kind, currentMix, isPlayerPlaying, onPlay }: P
             </button>
           )}
           <span className="ml-auto text-xs text-gray-600 self-center">
-            {filtered.length} {kind === 'track'
-              ? (filtered.length !== 1 ? 'tracks' : 'track')
-              : (filtered.length !== 1 ? 'mixes' : 'mix')}
+            {filtered.length} {(filtered.length !== 1 ? KINDS[kind].plural : KINDS[kind].label).toLowerCase()}
           </span>
         </div>
 
@@ -134,7 +133,7 @@ export default function Library({ kind, currentMix, isPlayerPlaying, onPlay }: P
           error={error}
           liveSeconds={liveSeconds}
           highlightId={highlightId}
-          emptyText={kind === 'track' ? 'No tracks yet.' : 'No mixes yet.'}
+          emptyText={`No ${KINDS[kind].plural.toLowerCase()} yet.`}
         />
       </div>
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { drawWaveform, formatTime } from '../utils/waveform';
 import type { Mix } from '../types';
 import { getAudioUrl, saveDuration, addListenTime } from '../utils/api';
+import { PLAYER_AT_TOP, PLAYER_HEIGHT } from '../utils/layout';
 
 interface Props {
   mix: Mix;
@@ -222,7 +223,10 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
   }, []);
 
   return (
-    <div className="glass fixed bottom-0 left-0 right-0 z-50 flex items-center px-3 gap-3" style={{ height: 193, position: 'fixed' }}>
+    <div
+      className={`glass fixed left-0 right-0 z-50 flex items-center px-3 gap-3 ${PLAYER_AT_TOP ? '' : 'bottom-0'}`}
+      style={{ height: PLAYER_HEIGHT, position: 'fixed', top: PLAYER_AT_TOP ? 'var(--nav-h, 53px)' : undefined }}
+    >
       {/* Womb image — centred against the full panel height */}
       {wombSrc && (
         <img

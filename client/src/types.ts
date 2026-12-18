@@ -23,11 +23,32 @@ export interface Mix {
   label?: string | null;
 }
 
-export type MixKind = 'mix' | 'track';
+export type MixKind = 'mix' | 'field' | 'track';
 
-// Path segment used for a shared link to a mix or track
+interface KindInfo {
+  label: string; // "Mix"
+  plural: string; // "Mixes"
+  listPath: string; // page listing this kind
+  segment: string; // shared-link path segment, e.g. /mix/12
+  hint: string; // shown on the admin upload choice
+}
+
+// Everything that differs between mixes, field recordings and tracks; nav order follows this
+export const KINDS: Record<MixKind, KindInfo> = {
+  mix: { label: 'Mix', plural: 'Mixes', listPath: '/', segment: 'mix', hint: 'A full DJ mix or live set' },
+  field: { label: 'Field Recording', plural: 'Field Recordings', listPath: '/field-recordings', segment: 'field', hint: 'Sound captured on location' },
+  track: { label: 'Track', plural: 'Tracks', listPath: '/tracks', segment: 'track', hint: 'A single track or production' },
+};
+
+export const KIND_ORDER: MixKind[] = ['mix', 'field', 'track'];
+
+export function kindOf(mix: Pick<Mix, 'kind'>): MixKind {
+  return mix.kind && mix.kind in KINDS ? mix.kind : 'mix';
+}
+
+// Path segment used for a shared link to this item
 export function shareSegment(mix: Pick<Mix, 'kind'>): string {
-  return mix.kind === 'track' ? 'track' : 'mix';
+  return KINDS[kindOf(mix)].segment;
 }
 
 export type Genre =

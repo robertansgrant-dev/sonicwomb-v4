@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useLayoutEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, NavLink, useLocation } from 'react-router-dom';
 import FractalBackground from './components/FractalBackground';
 import AudioPlayer from './components/AudioPlayer';
@@ -7,21 +7,39 @@ import Library from './pages/Library';
 import Admin from './pages/Admin';
 import { incrementPlayCount } from './utils/api';
 import type { Mix } from './types';
+import { KINDS, KIND_ORDER } from './types';
+import { PLAYER_AT_TOP, PLAYER_HEIGHT } from './utils/layout';
 
 function Nav() {
   const { pathname } = useLocation();
+  const navRef = useRef<HTMLElement>(null);
+
+  // Publish the nav's height as --nav-h so the player can sit directly beneath it
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const update = () => document.documentElement.style.setProperty('--nav-h', `${nav.offsetHeight}px`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, []);
   const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `text-sm transition-colors ${isActive ? 'text-cyan-400' : 'text-gray-400 hover:text-white'}`;
+    `text-xs sm:text-sm whitespace-nowrap transition-colors ${isActive ? 'text-cyan-400' : 'text-gray-400 hover:text-white'}`;
 
   return (
-    <nav className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-6 py-4 glass border-b border-white/5">
-      <div className="flex items-center gap-4 sm:gap-6">
-        <NavLink to="/" end className={({ isActive }) => linkClass({ isActive: isActive || pathname.startsWith('/mix/') })}>
-          Mixes
-        </NavLink>
-        <NavLink to="/tracks" end className={({ isActive }) => linkClass({ isActive: isActive || pathname.startsWith('/track/') })}>
-          Tracks
-        </NavLink>
+    <nav ref={navRef} className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 sm:px-6 py-2 glass border-b border-white/5">
+      <div className="flex items-center gap-3 sm:gap-6 overflow-x-auto">
+        {KIND_ORDER.map((k) => (
+          <NavLink
+            key={k}
+            to={KINDS[k].listPath}
+            end
+            className={({ isActive }) => linkClass({ isActive: isActive || pathname.startsWith(`/${KINDS[k].segment}/`) })}
+          >
+            {KINDS[k].plural}
+          </NavLink>
+        ))}
         <NavLink to="/Just_Fractals" className={linkClass}>
           Just Fractals
         </NavLink>
@@ -29,8 +47,9 @@ function Nav() {
           Admin
         </NavLink>
       </div>
-      <span className="hidden sm:block absolute left-1/2 -translate-x-1/2 text-base text-gray-400/75 font-bold tracking-wide colour-cycle">
-        Raw Unfiltered Mixes by DJ Sinner-G (Scotland)
+      {/* Centred in the space beside the links so it never overlaps them */}
+      <span className="hidden lg:block flex-1 min-w-0 truncate text-center pl-6 text-base text-gray-400/75 font-bold tracking-wide colour-cycle">
+        -Divine Crenulations to all Bipedal Humanoids-
       </span>
     </nav>
   );
@@ -60,11 +79,11 @@ export default function App() {
         aria-hidden="true"
         style={{
           position: 'fixed',
-          top: '60px',
+          top: PLAYER_AT_TOP ? `calc(var(--nav-h, 53px) + ${PLAYER_HEIGHT + 8}px)` : '60px',
           left: '50%',
           transform: 'translateX(-50%)',
           width: '90vw',
-          height: 'calc(100vh - 253px)',
+          height: PLAYER_AT_TOP ? `calc(100vh - var(--nav-h, 53px) - ${PLAYER_HEIGHT + 68}px)` : 'calc(100vh - 253px)',
           objectFit: 'contain',
           zIndex: -1,
           mixBlendMode: 'screen',
@@ -79,11 +98,11 @@ export default function App() {
         aria-hidden="true"
         style={{
           position: 'fixed',
-          bottom: 0,
+          ...(PLAYER_AT_TOP ? { top: 'var(--nav-h, 53px)' } : { bottom: 0 }),
           left: 0,
           right: 0,
           width: '100%',
-          height: '200px',
+          height: PLAYER_AT_TOP ? `${PLAYER_HEIGHT}px` : '200px',
           objectFit: 'contain',
           zIndex: 49,
           mixBlendMode: 'screen',
@@ -96,10 +115,10 @@ export default function App() {
       />
       <Nav />
       <Routes>
-        <Route path="/" element={<Library kind="mix" currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />
-        <Route path="/mix/:mixId" element={<Library kind="mix" currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />
-        <Route path="/tracks" element={<Library kind="track" currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />
-        <Route path="/track/:mixId" element={<Library kind="track" currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />
+        {KIND_ORDER.flatMap((k) => [
+          <Route key={k} path={KINDS[k].listPath} element={<Library kind={k} currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />,
+          <Route key={`${k}-item`} path={`/${KINDS[k].segment}/:mixId`} element={<Library kind={k} currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />,
+        ])}
         <Route path="/Just_Fractals" element={<Home currentMix={currentMix} onPlay={handlePlay} />} />
         <Route path="/admin" element={<Admin />} />
       </Routes>

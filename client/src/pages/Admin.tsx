@@ -6,7 +6,8 @@ import EditMixModal from '../components/EditMixModal';
 import TrafficStats from '../components/TrafficStats';
 import { fetchMixes, deleteMix, login, fetchDiskUsage, reorderMixes, excludeThisBrowser, setMixOnline, UnauthorizedError } from '../utils/api';
 import type { Mix, MixKind } from '../types';
-import { GENRES } from '../types';
+import { GENRES, KINDS, KIND_ORDER, kindOf } from '../types';
+import { playerPadding } from '../utils/layout';
 
 const TOKEN_KEY = 'sw_token';
 
@@ -71,7 +72,7 @@ export default function Admin() {
 
   const handleUploaded = useCallback((mix: Mix) => {
     setMixes((prev) => [mix, ...prev]);
-    setTab(mix.kind ?? 'mix');
+    setTab(kindOf(mix));
   }, []);
 
   const handleSaved = useCallback((updated: Mix) => {
@@ -148,7 +149,7 @@ export default function Admin() {
 
   return (
     <div className="min-h-screen text-white">
-      <div className="max-w-7xl mx-auto px-4 pt-20 pb-64">
+      <div className="max-w-7xl mx-auto px-4 pt-20 pb-64" style={playerPadding(currentMix !== null)}>
         <div className="flex items-center justify-between mb-8">
           <h1 className="text-3xl font-black text-cyan-400">Admin Panel</h1>
           <div className="flex items-center gap-2">
@@ -181,8 +182,8 @@ export default function Admin() {
 
           <section>
             <div className="flex gap-2 mb-4" role="tablist">
-              {(['mix', 'track'] as const).map((k) => {
-                const count = mixes.filter((m) => (m.kind ?? 'mix') === k).length;
+              {KIND_ORDER.map((k) => {
+                const count = mixes.filter((m) => kindOf(m) === k).length;
                 return (
                   <button
                     key={k}
@@ -193,14 +194,14 @@ export default function Admin() {
                       tab === k ? 'text-cyan-400 border-cyan-400/50 bg-cyan-400/10' : 'text-gray-500 border-white/10 hover:text-white'
                     }`}
                   >
-                    {k === 'mix' ? 'Mixes' : 'Tracks'} ({count})
+                    {KINDS[k].plural} ({count})
                   </button>
                 );
               })}
             </div>
             <MixGrid
-              mixes={mixes.filter((m) => (m.kind ?? 'mix') === tab)}
-              emptyText={tab === 'track' ? 'No tracks yet.' : 'No mixes yet.'}
+              mixes={mixes.filter((m) => kindOf(m) === tab)}
+              emptyText={`No ${KINDS[tab].plural.toLowerCase()} yet.`}
               currentMix={currentMix}
               onPlay={(m) => setCurrentMix((prev) => (prev?.id === m.id ? null : m))}
               onDelete={handleDelete}

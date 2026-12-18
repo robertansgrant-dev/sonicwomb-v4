@@ -40,7 +40,7 @@ router.post('/track', (req, res) => {
 
   const rawPath = typeof req.body?.path === 'string' ? req.body.path.slice(0, 200) : '/';
   const referrer = typeof req.body?.referrer === 'string' ? req.body.referrer.slice(0, 500) : '';
-  const mixMatch = rawPath.match(/^\/(?:mix|track)\/(\d+)/);
+  const mixMatch = rawPath.match(/^\/(?:mix|field|track)\/(\d+)/);
 
   const now = new Date();
   const day = ukDay(now);
