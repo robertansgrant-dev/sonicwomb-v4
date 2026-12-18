@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
 import { uploadMix } from '../utils/api';
-import type { Mix } from '../types';
+import type { Mix, MixKind } from '../types';
 import GenreSelect from './GenreSelect';
 
 function toIso(ddmmyyyy: string): string {
@@ -16,11 +16,21 @@ function formatDateInput(raw: string): string {
 
 
 interface Props {
+  kind: MixKind;
+  onKindChange: (kind: MixKind) => void;
   onUploaded: (mix: Mix) => void;
   extraGenres?: string[];
 }
 
-export default function AdminPanel({ onUploaded, extraGenres }: Props) {
+const KIND_OPTIONS: { kind: MixKind; label: string; hint: string }[] = [
+  { kind: 'mix', label: 'Mix', hint: 'A full DJ mix or live set' },
+  { kind: 'track', label: 'Track', hint: 'A single track or production' },
+];
+
+export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres }: Props) {
+  const [bpm, setBpm] = useState('');
+  const [musicalKey, setMusicalKey] = useState('');
+  const [label, setLabel] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [fileDuration, setFileDuration] = useState<number | null>(null);
   const [title, setTitle] = useState('');
@@ -76,9 +86,16 @@ export default function AdminPanel({ onUploaded, extraGenres }: Props) {
       fd.append('file', file);
       fd.append('title', title.trim());
       fd.append('date', toIso(date.trim()));
-      if (event.trim()) fd.append('event', event.trim());
+      fd.append('kind', kind);
       if (genre) fd.append('genre', genre);
-      if (tracklist.trim()) fd.append('tracklist', tracklist.trim());
+      if (kind === 'mix') {
+        if (event.trim()) fd.append('event', event.trim());
+        if (tracklist.trim()) fd.append('tracklist', tracklist.trim());
+      } else {
+        if (bpm.trim()) fd.append('bpm', bpm.trim());
+        if (musicalKey.trim()) fd.append('musical_key', musicalKey.trim());
+        if (label.trim()) fd.append('label', label.trim());
+      }
       if (fileDuration != null) fd.append('duration', String(fileDuration));
 
       try {
@@ -90,6 +107,9 @@ export default function AdminPanel({ onUploaded, extraGenres }: Props) {
         setEvent('');
         setGenre('');
         setTracklist('');
+        setBpm('');
+        setMusicalKey('');
+        setLabel('');
         setFile(null);
         setFileDuration(null);
         setProgress(null);
@@ -99,14 +119,35 @@ export default function AdminPanel({ onUploaded, extraGenres }: Props) {
         setProgress(null);
       }
     },
-    [file, fileDuration, title, date, event, genre, tracklist, onUploaded]
+    [file, fileDuration, title, date, event, genre, tracklist, kind, bpm, musicalKey, label, onUploaded]
   );
 
   const uploading = progress !== null;
 
   return (
     <form onSubmit={handleSubmit} className="glass rounded-xl p-6 flex flex-col gap-4 max-w-lg w-full">
-      <h2 className="text-cyan-400 font-bold text-lg">Upload Mix</h2>
+      <h2 className="text-cyan-400 font-bold text-lg">Upload</h2>
+
+      {/* What is being uploaded */}
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label="What are you uploading?">
+        {KIND_OPTIONS.map((o) => (
+          <button
+            key={o.kind}
+            type="button"
+            onClick={() => { onKindChange(o.kind); setSuccess(false); }}
+            disabled={uploading}
+            aria-pressed={kind === o.kind}
+            className={`rounded-lg border px-3 py-2.5 text-left transition-colors disabled:opacity-40 ${
+              kind === o.kind
+                ? 'border-cyan-400 bg-cyan-400/15 text-cyan-400'
+                : 'border-white/10 text-gray-400 hover:text-white hover:border-white/30'
+            }`}
+          >
+            <div className="font-bold text-base">{kind === o.kind ? '● ' : '○ '}{o.label}</div>
+            <div className="text-xs opacity-80">{o.hint}</div>
+          </button>
+        ))}
+      </div>
 
       {/* File */}
       <div className="flex flex-col gap-1">
@@ -133,7 +174,7 @@ export default function AdminPanel({ onUploaded, extraGenres }: Props) {
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="e.g. Fabric Live Set"
+          placeholder={kind === 'track' ? 'e.g. Artist - Track Name' : 'e.g. Fabric Live Set'}
           disabled={uploading}
           required
           className="input-field"
@@ -153,8 +194,8 @@ export default function AdminPanel({ onUploaded, extraGenres }: Props) {
         />
       </div>
 
-      {/* Event */}
-      <div className="flex flex-col gap-1">
+      {/* Event (mixes) */}
+      {kind === 'mix' && <div className="flex flex-col gap-1">
         <label className="text-xs text-gray-400 uppercase tracking-wider">Event</label>
         <input
           type="text"
@@ -164,7 +205,49 @@ export default function AdminPanel({ onUploaded, extraGenres }: Props) {
           disabled={uploading}
           className="input-field"
         />
-      </div>
+      </div>}
+
+      {/* Track details */}
+      {kind === 'track' && (
+        <>
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-gray-400 uppercase tracking-wider">Label / Release</label>
+            <input
+              type="text"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="e.g. Self-released, Ott's Dub EP…"
+              disabled={uploading}
+              className="input-field"
+            />
+          </div>
+          <div className="flex gap-3">
+            <div className="flex flex-col gap-1 w-1/2">
+              <label className="text-xs text-gray-400 uppercase tracking-wider">BPM</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={bpm}
+                onChange={(e) => setBpm(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                placeholder="e.g. 128"
+                disabled={uploading}
+                className="input-field"
+              />
+            </div>
+            <div className="flex flex-col gap-1 w-1/2">
+              <label className="text-xs text-gray-400 uppercase tracking-wider">Key</label>
+              <input
+                type="text"
+                value={musicalKey}
+                onChange={(e) => setMusicalKey(e.target.value.slice(0, 12))}
+                placeholder="e.g. A minor, 8A"
+                disabled={uploading}
+                className="input-field"
+              />
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Genre */}
       <div className="flex flex-col gap-1">
@@ -172,8 +255,8 @@ export default function AdminPanel({ onUploaded, extraGenres }: Props) {
         <GenreSelect value={genre} onChange={setGenre} disabled={uploading} extraGenres={extraGenres} />
       </div>
 
-      {/* Tracklist */}
-      <div className="flex flex-col gap-1">
+      {/* Tracklist (mixes) */}
+      {kind === 'mix' && <div className="flex flex-col gap-1">
         <label className="text-xs text-gray-400 uppercase tracking-wider">Tracklist</label>
         <textarea
           value={tracklist}
@@ -183,7 +266,7 @@ export default function AdminPanel({ onUploaded, extraGenres }: Props) {
           disabled={uploading}
           className="input-field resize-none"
         />
-      </div>
+      </div>}
 
       {/* Progress */}
       {uploading && (
@@ -199,7 +282,7 @@ export default function AdminPanel({ onUploaded, extraGenres }: Props) {
       )}
 
       {error && <p className="text-red-400 text-sm">{error}</p>}
-      {success && <p className="text-green-400 text-sm">Mix uploaded successfully!</p>}
+      {success && <p className="text-green-400 text-sm">{kind === 'track' ? 'Track' : 'Mix'} uploaded successfully!</p>}
 
       <button
         type="submit"
@@ -209,7 +292,7 @@ export default function AdminPanel({ onUploaded, extraGenres }: Props) {
           hover:bg-cyan-400 hover:text-black
           disabled:opacity-40 disabled:cursor-not-allowed"
       >
-        {uploading ? 'Uploading…' : 'Upload Mix'}
+        {uploading ? 'Uploading…' : `Upload ${kind === 'track' ? 'Track' : 'Mix'}`}
       </button>
     </form>
   );

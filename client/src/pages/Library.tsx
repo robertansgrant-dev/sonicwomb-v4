@@ -2,16 +2,17 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import MixGrid from '../components/MixGrid';
 import { fetchMixes } from '../utils/api';
-import type { Mix } from '../types';
+import type { Mix, MixKind } from '../types';
 import { GENRES } from '../types';
 
 interface Props {
+  kind: MixKind;
   currentMix: Mix | null;
   isPlayerPlaying: boolean;
   onPlay: (mix: Mix) => void;
 }
 
-export default function Library({ currentMix, isPlayerPlaying, onPlay }: Props) {
+export default function Library({ kind, currentMix, isPlayerPlaying, onPlay }: Props) {
   const [mixes, setMixes] = useState<Mix[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -24,10 +25,10 @@ export default function Library({ currentMix, isPlayerPlaying, onPlay }: Props) 
 
   useEffect(() => {
     fetchMixes()
-      .then(setMixes)
-      .catch(() => setError('Could not load mixes.'))
+      .then((all) => setMixes(all.filter((m) => (m.kind ?? 'mix') === kind)))
+      .catch(() => setError(`Could not load ${kind}s.`))
       .finally(() => setLoading(false));
-  }, []);
+  }, [kind]);
 
   // Shared link (/mix/:id): scroll to that card and highlight it briefly
   useEffect(() => {
@@ -71,7 +72,8 @@ export default function Library({ currentMix, isPlayerPlaying, onPlay }: Props) 
     const matchSearch = q
       ? m.title.toLowerCase().includes(q) ||
         (m.event ?? '').toLowerCase().includes(q) ||
-        (m.genre ?? '').toLowerCase().includes(q)
+        (m.genre ?? '').toLowerCase().includes(q) ||
+        (m.label ?? '').toLowerCase().includes(q)
       : true;
     return matchGenre && matchSearch;
   });
@@ -79,7 +81,7 @@ export default function Library({ currentMix, isPlayerPlaying, onPlay }: Props) 
   return (
     <div className="library-page min-h-screen text-white">
       <div className="max-w-7xl mx-auto px-4 pt-20 pb-32">
-        <h1 className="text-3xl font-black text-cyan-400/70 mb-6 colour-cycle">Mixes</h1>
+        <h1 className="text-3xl font-black text-cyan-400/70 mb-6 colour-cycle">{kind === 'track' ? 'Tracks' : 'Mixes'}</h1>
 
         {/* Filters */}
         <div className="flex flex-wrap gap-3 mb-6">
@@ -118,7 +120,9 @@ export default function Library({ currentMix, isPlayerPlaying, onPlay }: Props) 
             </button>
           )}
           <span className="ml-auto text-xs text-gray-600 self-center">
-            {filtered.length} mix{filtered.length !== 1 ? 'es' : ''}
+            {filtered.length} {kind === 'track'
+              ? (filtered.length !== 1 ? 'tracks' : 'track')
+              : (filtered.length !== 1 ? 'mixes' : 'mix')}
           </span>
         </div>
 
@@ -130,6 +134,7 @@ export default function Library({ currentMix, isPlayerPlaying, onPlay }: Props) 
           error={error}
           liveSeconds={liveSeconds}
           highlightId={highlightId}
+          emptyText={kind === 'track' ? 'No tracks yet.' : 'No mixes yet.'}
         />
       </div>
 

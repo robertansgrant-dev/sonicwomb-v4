@@ -5,7 +5,7 @@ import AudioPlayer from '../components/AudioPlayer';
 import EditMixModal from '../components/EditMixModal';
 import TrafficStats from '../components/TrafficStats';
 import { fetchMixes, deleteMix, login, fetchDiskUsage, reorderMixes, excludeThisBrowser, setMixOnline, UnauthorizedError } from '../utils/api';
-import type { Mix } from '../types';
+import type { Mix, MixKind } from '../types';
 import { GENRES } from '../types';
 
 const TOKEN_KEY = 'sw_token';
@@ -17,6 +17,7 @@ export default function Admin() {
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [mixes, setMixes] = useState<Mix[]>([]);
+  const [tab, setTab] = useState<MixKind>('mix');
   const [currentMix, setCurrentMix] = useState<Mix | null>(null);
   const [editingMix, setEditingMix] = useState<Mix | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -70,6 +71,7 @@ export default function Admin() {
 
   const handleUploaded = useCallback((mix: Mix) => {
     setMixes((prev) => [mix, ...prev]);
+    setTab(mix.kind ?? 'mix');
   }, []);
 
   const handleSaved = useCallback((updated: Mix) => {
@@ -77,8 +79,10 @@ export default function Admin() {
     setCurrentMix((prev) => (prev?.id === updated.id ? updated : prev));
   }, []);
 
+  // Reordering happens within one tab; the other kind keeps its own order
   const handleReorder = useCallback((reordered: Mix[]) => {
-    setMixes(reordered);
+    const ids = new Set(reordered.map((m) => m.id));
+    setMixes((prev) => [...reordered, ...prev.filter((m) => !ids.has(m.id))]);
     reorderMixes(reordered.map((m) => m.id)).catch(() => null);
   }, []);
 
@@ -167,6 +171,8 @@ export default function Admin() {
 
         <div className="flex flex-col gap-10">
           <AdminPanel
+            kind={tab}
+            onKindChange={setTab}
             onUploaded={handleUploaded}
             extraGenres={mixes.map((m) => m.genre).filter((g): g is string => g !== null && !(GENRES as string[]).includes(g))}
           />
@@ -174,11 +180,27 @@ export default function Admin() {
           <TrafficStats onUnauthorized={handleUnauthorized} />
 
           <section>
-            <h2 className="text-xs uppercase tracking-widest text-gray-500 mb-4">
-              All Mixes ({mixes.length})
-            </h2>
+            <div className="flex gap-2 mb-4" role="tablist">
+              {(['mix', 'track'] as const).map((k) => {
+                const count = mixes.filter((m) => (m.kind ?? 'mix') === k).length;
+                return (
+                  <button
+                    key={k}
+                    role="tab"
+                    aria-selected={tab === k}
+                    onClick={() => setTab(k)}
+                    className={`text-xs uppercase tracking-widest px-3 py-1 rounded border transition-colors ${
+                      tab === k ? 'text-cyan-400 border-cyan-400/50 bg-cyan-400/10' : 'text-gray-500 border-white/10 hover:text-white'
+                    }`}
+                  >
+                    {k === 'mix' ? 'Mixes' : 'Tracks'} ({count})
+                  </button>
+                );
+              })}
+            </div>
             <MixGrid
-              mixes={mixes}
+              mixes={mixes.filter((m) => (m.kind ?? 'mix') === tab)}
+              emptyText={tab === 'track' ? 'No tracks yet.' : 'No mixes yet.'}
               currentMix={currentMix}
               onPlay={(m) => setCurrentMix((prev) => (prev?.id === m.id ? null : m))}
               onDelete={handleDelete}

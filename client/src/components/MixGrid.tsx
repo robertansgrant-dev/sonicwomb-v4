@@ -15,6 +15,7 @@ interface Props {
   error?: string | null;
   liveSeconds?: number;
   highlightId?: number | null;
+  emptyText?: string;
 }
 
 export default function MixGrid({
@@ -30,6 +31,7 @@ export default function MixGrid({
   error,
   liveSeconds,
   highlightId,
+  emptyText = 'No mixes yet.',
 }: Props) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -53,9 +55,9 @@ export default function MixGrid({
   if (mixes.length === 0) {
     return (
       <div className="flex flex-col justify-center items-center py-24 gap-2">
-        <p className="text-gray-400 text-sm">No mixes yet.</p>
+        <p className="text-gray-400 text-sm">{emptyText}</p>
         {isAdmin && (
-          <p className="text-gray-600 text-xs">Upload your first mix from the Admin panel.</p>
+          <p className="text-gray-600 text-xs">Upload one from the form above.</p>
         )}
       </div>
     );

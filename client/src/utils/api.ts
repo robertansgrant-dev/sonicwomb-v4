@@ -71,7 +71,16 @@ export async function uploadMix(
 
 export async function updateMix(
   id: number,
-  data: { title: string; date: string; event?: string; genre?: string; tracklist?: string }
+  data: {
+    title: string;
+    date: string;
+    event?: string;
+    genre?: string;
+    tracklist?: string;
+    bpm?: number;
+    musical_key?: string;
+    label?: string;
+  }
 ): Promise<Mix> {
   const res = await fetch(`${BASE}/mixes/${id}`, {
     method: 'PATCH',
@@ -125,7 +134,7 @@ export async function fetchDiskUsage(): Promise<{ total: number; used: number; a
 export interface TrafficStats {
   totals: Record<'today' | 'week' | 'month' | 'all', { visits: number; visitors: number }>;
   daily: { day: string; visits: number; visitors: number }[];
-  topMixes: { id: number; title: string; opens: number }[];
+  topMixes: { id: number; title: string; kind: string; opens: number }[];
   sources: { source: string; visits: number }[];
   since: string | null;
 }

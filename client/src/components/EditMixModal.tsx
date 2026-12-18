@@ -31,6 +31,10 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
   const [event, setEvent] = useState(mix.event ?? '');
   const [genre, setGenre] = useState(mix.genre ?? '');
   const [tracklist, setTracklist] = useState(mix.tracklist ?? '');
+  const [bpm, setBpm] = useState(mix.bpm != null ? String(mix.bpm) : '');
+  const [musicalKey, setMusicalKey] = useState(mix.musical_key ?? '');
+  const [label, setLabel] = useState(mix.label ?? '');
+  const isTrack = mix.kind === 'track';
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newFile, setNewFile] = useState<File | null>(null);
@@ -88,6 +92,9 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
           event: event.trim() || undefined,
           genre: genre || undefined,
           tracklist: tracklist.trim() || undefined,
+          bpm: bpm ? Number(bpm) : undefined,
+          musical_key: musicalKey.trim() || undefined,
+          label: label.trim() || undefined,
         });
         onSaved(updated);
         onClose();
@@ -97,7 +104,7 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
         setSaving(false);
       }
     },
-    [mix.id, title, date, event, genre, tracklist, onSaved, onClose]
+    [mix.id, title, date, event, genre, tracklist, bpm, musicalKey, label, onSaved, onClose]
   );
 
   return (
@@ -112,7 +119,7 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-cyan-400 font-bold text-lg">Edit Mix</h2>
+          <h2 className="text-cyan-400 font-bold text-lg">Edit {isTrack ? 'Track' : 'Mix'}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -146,6 +153,43 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
           />
         </div>
 
+        {isTrack ? (
+          <>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs text-gray-400 uppercase tracking-wider">Label / Release</label>
+              <input
+                type="text"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                disabled={saving}
+                className="input-field"
+              />
+            </div>
+            <div className="flex gap-3">
+              <div className="flex flex-col gap-1 w-1/2">
+                <label className="text-xs text-gray-400 uppercase tracking-wider">BPM</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={bpm}
+                  onChange={(e) => setBpm(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                  disabled={saving}
+                  className="input-field"
+                />
+              </div>
+              <div className="flex flex-col gap-1 w-1/2">
+                <label className="text-xs text-gray-400 uppercase tracking-wider">Key</label>
+                <input
+                  type="text"
+                  value={musicalKey}
+                  onChange={(e) => setMusicalKey(e.target.value.slice(0, 12))}
+                  disabled={saving}
+                  className="input-field"
+                />
+              </div>
+            </div>
+          </>
+        ) : (
         <div className="flex flex-col gap-1">
           <label className="text-xs text-gray-400 uppercase tracking-wider">Event</label>
           <input
@@ -157,13 +201,14 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
             className="input-field"
           />
         </div>
+        )}
 
         <div className="flex flex-col gap-1">
           <label className="text-xs text-gray-400 uppercase tracking-wider">Genre</label>
           <GenreSelect value={genre} onChange={setGenre} disabled={saving} extraGenres={extraGenres} />
         </div>
 
-        <div className="flex flex-col gap-1">
+        {!isTrack && <div className="flex flex-col gap-1">
           <label className="text-xs text-gray-400 uppercase tracking-wider">Tracklist</label>
           <textarea
             value={tracklist}
@@ -173,7 +218,7 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
             disabled={saving}
             className="input-field resize-none"
           />
-        </div>
+        </div>}
 
         {/* Replace audio file */}
         <div className="flex flex-col gap-2 border-t border-white/10 pt-4">

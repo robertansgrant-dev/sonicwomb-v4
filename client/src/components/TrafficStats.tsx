@@ -103,14 +103,17 @@ export default function TrafficStats({ onUnauthorized }: Props) {
       {/* Top lists */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div className="glass rounded-xl px-5 py-4">
-          <div className="text-xs text-gray-400 uppercase tracking-wider mb-2">Shared mix links opened</div>
+          <div className="text-xs text-gray-400 uppercase tracking-wider mb-2">Shared links opened</div>
           {stats.topMixes.length === 0 ? (
-            <p className="text-xs text-gray-600">No mix links opened yet.</p>
+            <p className="text-xs text-gray-600">No shared links opened yet.</p>
           ) : (
             <ul className="flex flex-col gap-1 text-sm">
               {stats.topMixes.map((m) => (
                 <li key={m.id} className="flex justify-between gap-3">
-                  <span className="truncate text-gray-300">{m.title}</span>
+                  <span className="truncate text-gray-300">
+                    {m.title}
+                    {m.kind === 'track' && <span className="text-gray-600"> · track</span>}
+                  </span>
                   <span className="tabular-nums text-gray-400">{m.opens}</span>
                 </li>
               ))}

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Mix } from '../types';
+import { shareSegment } from '../types';
 import { formatTime } from '../utils/waveform';
 
 interface Props {
@@ -46,7 +47,7 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
 
   const handleShare = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    const url = `${window.location.origin}/mix/${mix.id}`;
+    const url = `${window.location.origin}/${shareSegment(mix)}/${mix.id}`;
     // Native share sheet on mobile; clipboard copy elsewhere
     if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
       try {
@@ -107,6 +108,9 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-400">
           <span>{dateFormatted}</span>
           {mix.event && <span className="truncate">{mix.event}</span>}
+          {mix.label && <span className="truncate">{mix.label}</span>}
+          {mix.bpm != null && <span>{mix.bpm} BPM</span>}
+          {mix.musical_key && <span>{mix.musical_key}</span>}
         </div>
 
         {/* Genre + Duration row */}

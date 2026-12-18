@@ -47,6 +47,13 @@ if (!cols.includes('sort_order')) {
 if (!cols.includes('total_seconds_played')) {
   db.exec('ALTER TABLE mixes ADD COLUMN total_seconds_played INTEGER NOT NULL DEFAULT 0');
 }
+// Tracks share the mixes table; `kind` tells them apart
+if (!cols.includes('kind')) {
+  db.exec("ALTER TABLE mixes ADD COLUMN kind TEXT NOT NULL DEFAULT 'mix'");
+}
+for (const [name, type] of [['bpm', 'INTEGER'], ['musical_key', 'TEXT'], ['label', 'TEXT']]) {
+  if (!cols.includes(name)) db.exec(`ALTER TABLE mixes ADD COLUMN ${name} ${type}`);
+}
 if (!cols.includes('online')) {
   db.exec('ALTER TABLE mixes ADD COLUMN online INTEGER NOT NULL DEFAULT 1');
 }

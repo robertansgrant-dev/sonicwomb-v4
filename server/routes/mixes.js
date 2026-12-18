@@ -4,12 +4,13 @@ const path = require('path');
 const fs = require('fs');
 const db = require('../db/database');
 const auth = require('../middleware/auth');
+const { parseBpm } = require('../db/fields');
 
 // GET /api/mixes
 router.get('/', (req, res) => {
   try {
     const mixes = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online FROM mixes ORDER BY COALESCE(sort_order, 9999) ASC'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label FROM mixes ORDER BY COALESCE(sort_order, 9999) ASC'
     ).all();
     res.json(mixes);
   } catch (err) {
@@ -101,7 +102,8 @@ router.patch('/:id/duration', (req, res) => {
 // PATCH /api/mixes/:id — update metadata
 router.patch('/:id', auth, (req, res) => {
   const { id } = req.params;
-  const { title, date, event, genre, tracklist } = req.body;
+  const { title, date, event, genre, tracklist, musical_key, label } = req.body;
+  const bpm = parseBpm(req.body.bpm);
 
   if (!title?.trim()) return res.status(400).json({ error: 'Title is required' });
   if (!date?.trim()) return res.status(400).json({ error: 'Date is required' });
@@ -111,18 +113,21 @@ router.patch('/:id', auth, (req, res) => {
     if (!mix) return res.status(404).json({ error: 'Mix not found' });
 
     db.prepare(
-      'UPDATE mixes SET title = ?, date = ?, event = ?, genre = ?, tracklist = ? WHERE id = ?'
+      'UPDATE mixes SET title = ?, date = ?, event = ?, genre = ?, tracklist = ?, bpm = ?, musical_key = ?, label = ? WHERE id = ?'
     ).run(
       title.trim(),
       date.trim(),
       event?.trim() || null,
       genre || null,
       tracklist?.trim() || null,
+      bpm,
+      musical_key?.trim() || null,
+      label?.trim() || null,
       id
     );
 
     const updated = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online FROM mixes WHERE id = ?'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label FROM mixes WHERE id = ?'
     ).get(id);
 
     res.json(updated);

@@ -17,6 +17,17 @@ export interface Mix {
   channels?: string | null;
   bit_depth?: number | null;
   online?: number;
+  kind?: MixKind;
+  bpm?: number | null;
+  musical_key?: string | null;
+  label?: string | null;
+}
+
+export type MixKind = 'mix' | 'track';
+
+// Path segment used for a shared link to a mix or track
+export function shareSegment(mix: Pick<Mix, 'kind'>): string {
+  return mix.kind === 'track' ? 'track' : 'mix';
 }
 
 export type Genre =

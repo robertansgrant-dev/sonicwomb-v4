@@ -40,7 +40,7 @@ router.post('/track', (req, res) => {
 
   const rawPath = typeof req.body?.path === 'string' ? req.body.path.slice(0, 200) : '/';
   const referrer = typeof req.body?.referrer === 'string' ? req.body.referrer.slice(0, 500) : '';
-  const mixMatch = rawPath.match(/^\/mix\/(\d+)/);
+  const mixMatch = rawPath.match(/^\/(?:mix|track)\/(\d+)/);
 
   const now = new Date();
   const day = ukDay(now);
@@ -100,7 +100,7 @@ router.get('/admin/stats', authMiddleware, (req, res) => {
     }
 
     const topMixes = db.prepare(`
-      SELECT v.mix_id AS id, m.title, COUNT(*) AS opens
+      SELECT v.mix_id AS id, m.title, m.kind, COUNT(*) AS opens
       FROM visits v JOIN mixes m ON m.id = v.mix_id
       WHERE v.mix_id IS NOT NULL
       GROUP BY v.mix_id ORDER BY opens DESC LIMIT 10`).all();

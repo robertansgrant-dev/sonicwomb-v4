@@ -6,6 +6,7 @@ const fs = require('fs');
 const db = require('../db/database');
 const auth = require('../middleware/auth');
 const { saveAudioInfo } = require('../db/audioInfo');
+const { parseBpm } = require('../db/fields');
 
 const UPLOADS_DIR = process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'uploads') : path.join(__dirname, '..', 'uploads');
 if (!fs.existsSync(UPLOADS_DIR)) {
@@ -45,7 +46,8 @@ router.post('/', auth, upload.single('file'), (req, res) => {
     return res.status(400).json({ error: 'No file uploaded' });
   }
 
-  const { title, date, event, genre, tracklist, duration } = req.body;
+  const { title, date, event, genre, tracklist, duration, musical_key, label } = req.body;
+  const kind = req.body.kind === 'track' ? 'track' : 'mix';
 
   if (!title || !title.trim()) {
     fs.unlinkSync(req.file.path);
@@ -57,12 +59,12 @@ router.post('/', auth, upload.single('file'), (req, res) => {
   }
 
   try {
-    // Push existing mixes down to make room at the top
-    db.prepare('UPDATE mixes SET sort_order = sort_order + 1').run();
+    // Push existing mixes (or tracks) down to make room at the top
+    db.prepare('UPDATE mixes SET sort_order = sort_order + 1 WHERE kind = ?').run(kind);
 
     const result = db.prepare(`
-      INSERT INTO mixes (title, date, event, genre, tracklist, duration, filename, filepath, uploadDate, filesize, sort_order)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+      INSERT INTO mixes (title, date, event, genre, tracklist, duration, filename, filepath, uploadDate, filesize, sort_order, kind, bpm, musical_key, label)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
     `).run(
       title.trim(),
       date.trim(),
@@ -73,11 +75,15 @@ router.post('/', auth, upload.single('file'), (req, res) => {
       req.file.filename,
       req.file.path,
       new Date().toISOString(),
-      req.file.size
+      req.file.size,
+      kind,
+      parseBpm(req.body.bpm),
+      musical_key?.trim() || null,
+      label?.trim() || null
     );
     saveAudioInfo(result.lastInsertRowid, req.file.path);
 
-    const mix = db.prepare('SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online FROM mixes WHERE id = ?').get(result.lastInsertRowid);
+    const mix = db.prepare('SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label FROM mixes WHERE id = ?').get(result.lastInsertRowid);
     res.status(201).json(mix);
   } catch (err) {
     console.error('Error saving mix:', err);
@@ -105,7 +111,7 @@ router.patch('/:id/file', auth, upload.single('file'), (req, res) => {
     saveAudioInfo(id, req.file.path);
 
     const updated = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online FROM mixes WHERE id = ?'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label FROM mixes WHERE id = ?'
     ).get(id);
 
     res.json(updated);
