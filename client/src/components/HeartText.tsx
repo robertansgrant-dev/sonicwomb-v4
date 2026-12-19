@@ -1,0 +1,154 @@
+import { useLayoutEffect, useState } from 'react';
+
+// Lays the words themselves out as a heart. Each text row is intersected with the heart curve
+// (two pieces across the lobes, one below), filled with words measured in the real font, and
+// justified so the row edges trace the outline. The font stays a fixed readable size and the
+// heart is sized so the words exactly fill it (more rows = a clearer heart shape).
+
+const MAX_WIDTH = 640;
+const fontSizeFor = (viewport: number) => (viewport < 640 ? 15 : 17);
+const LINE_HEIGHT = 1.28;
+const FONT = (size: number) => `700 ${size}px Arimo, Helvetica, Arial, sans-serif`;
+
+// Classic heart: x = 16 sin³t, y = 13 cos t − k(5 cos 2t + 2 cos 3t + cos 4t).
+// LOBE_DEPTH (k) sets how pronounced the top bumps are: 1 = classic deep dip, lower = gentler.
+const LOBE_DEPTH = 0.6;
+const HEART: [number, number][] = Array.from({ length: 480 }, (_, i) => {
+  const t = (i / 480) * Math.PI * 2;
+  const shape = 5 * Math.cos(2 * t) + 2 * Math.cos(3 * t) + Math.cos(4 * t);
+  return [16 * Math.sin(t) ** 3, 13 * Math.cos(t) - LOBE_DEPTH * shape];
+});
+const Y_TOP = Math.max(...HEART.map(([, y]) => y));
+const Y_BOTTOM = Math.min(...HEART.map(([, y]) => y));
+const ASPECT = (Y_TOP - Y_BOTTOM) / 32; // heart height / width
+
+interface Segment { left: number; top: number; width: number; words: string[] }
+
+// The horizontal pieces of the heart at height `py` (px from the top), as [left, right] in px
+function rowIntervals(py: number, width: number, height: number): [number, number][] {
+  const y = Y_TOP - (py / height) * (Y_TOP - Y_BOTTOM);
+  const xs: number[] = [];
+  for (let i = 0; i < HEART.length; i++) {
+    const [x1, y1] = HEART[i];
+    const [x2, y2] = HEART[(i + 1) % HEART.length];
+    if ((y1 <= y && y < y2) || (y2 <= y && y < y1)) xs.push(x1 + ((y - y1) / (y2 - y1)) * (x2 - x1));
+  }
+  xs.sort((a, b) => a - b);
+  const toPx = (x: number) => ((x + 16) / 32) * width;
+  const out: [number, number][] = [];
+  for (let i = 0; i + 1 < xs.length; i += 2) out.push([toPx(xs[i]), toPx(xs[i + 1])]);
+  return out;
+}
+
+function layout(words: string[], size: number, width: number, height: number, measure: (s: string) => number) {
+  const lineHeight = size * LINE_HEIGHT;
+  const space = measure(' ');
+  const inset = size * 0.55;
+  const segments: Segment[] = [];
+  let next = 0;
+  for (let top = 0; top + lineHeight <= height && next < words.length; top += lineHeight) {
+    // A row only counts where the heart is that wide across the whole line height
+    const a = rowIntervals(top + lineHeight * 0.2, width, height);
+    const b = rowIntervals(top + lineHeight * 0.8, width, height);
+    const pieces = a
+      .map(([l, r]) => {
+        const match = b.find(([l2, r2]) => r2 > l && l2 < r);
+        return match ? [Math.max(l, match[0]) + inset, Math.min(r, match[1]) - inset] : null;
+      })
+      .filter((p): p is number[] => p !== null && p[1] - p[0] > size * 1.6);
+    for (const [left, right] of pieces) {
+      const room = right - left;
+      const line: string[] = [];
+      let used = 0;
+      while (next < words.length) {
+        const w = measure(words[next]);
+        const needed = used === 0 ? w : used + space + w;
+        if (needed > room) break;
+        line.push(words[next]);
+        used = needed;
+        next++;
+      }
+      if (line.length) segments.push({ left, top, width: room, words: line });
+    }
+  }
+  return { segments, fits: next >= words.length };
+}
+
+interface Props {
+  paragraphs: string[];
+}
+
+export default function HeartText({ paragraphs }: Props) {
+  const [viewport, setViewport] = useState(() => window.innerWidth);
+  const [fontsReady, setFontsReady] = useState(false);
+  const [result, setResult] = useState<{ size: number; width: number; segments: Segment[] } | null>(null);
+
+  useLayoutEffect(() => {
+    const onResize = () => setViewport(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    document.fonts?.load(FONT(16)).then(() => setFontsReady(true), () => setFontsReady(true));
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useLayoutEffect(() => {
+    const words = paragraphs.join(' ♥ ').split(/\s+/).filter(Boolean);
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx || !words.length) return;
+    let size = fontSizeFor(viewport);
+    const maxWidth = Math.min(MAX_WIDTH, viewport - 24);
+    ctx.font = FONT(size);
+    const measure = (s: string) => ctx.measureText(s).width;
+    const solve = (w: number) => layout(words, size, w, Math.round(w * ASPECT), measure);
+    // Very long intros on narrow screens: shrink the text until it fits the widest heart allowed
+    while (size > 9 && !solve(maxWidth).fits) {
+      size -= 0.5;
+      ctx.font = FONT(size);
+    }
+    // Smallest heart that still holds every word
+    let lo = 120;
+    let hi = maxWidth;
+    while (hi - lo > 2) {
+      const mid = (lo + hi) / 2;
+      if (solve(mid).fits) hi = mid;
+      else lo = mid;
+    }
+    const w = Math.round(hi);
+    setResult({ size, width: w, segments: solve(w).segments });
+  }, [paragraphs, viewport, fontsReady]);
+
+  const width = result?.width ?? Math.min(MAX_WIDTH, viewport - 24);
+  const height = Math.round(width * ASPECT);
+
+  const text = paragraphs.join(' ');
+  return (
+    <div className="relative mx-auto" style={{ width, height }}>
+      <p className="sr-only">{text}</p>
+      {result?.segments.map((seg, i) => {
+        const last = i === result.segments.length - 1;
+        const centre = last || seg.words.length <= 2;
+        return (
+          <div
+            key={i}
+            aria-hidden="true"
+            className="absolute whitespace-nowrap text-white"
+            style={{
+              left: seg.left,
+              top: seg.top,
+              width: seg.width,
+              fontSize: result.size,
+              lineHeight: LINE_HEIGHT,
+              fontFamily: 'Arimo, Helvetica, Arial, sans-serif',
+              fontWeight: 700,
+              // Justify full rows so the edges trace the heart; centre a lone word or the final row
+              textAlign: centre ? 'center' : 'justify',
+              textAlignLast: centre ? 'center' : 'justify',
+              whiteSpace: 'normal',
+            }}
+          >
+            {seg.words.join(' ')}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

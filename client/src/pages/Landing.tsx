@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import MixGrid from '../components/MixGrid';
+import HeartText from '../components/HeartText';
 import { fetchMixes, fetchSite, siteMediaUrl } from '../utils/api';
 import type { SiteSettings } from '../utils/api';
 import type { Mix } from '../types';
@@ -102,26 +103,15 @@ export default function Landing({ currentMix, onPlay }: Props) {
                 className="w-24 sm:w-28 aspect-square object-cover rounded-lg flex-shrink-0 shadow-[0_0_24px_rgba(0,0,0,0.8)]"
               />
             )}
-            <div className="flex flex-col items-center gap-3 min-w-0 max-w-md [text-wrap:balance]">
-              {site.intro_title && (
-                <h2 className="text-lg font-black text-cyan-400 colour-cycle">{site.intro_title}</h2>
-              )}
-              {site.intro_text
+            {site.intro_title && (
+              <h2 className="text-lg font-black text-cyan-400 colour-cycle">{site.intro_title}</h2>
+            )}
+            <HeartText
+              paragraphs={site.intro_text
                 .split(/\n\s*\n/)
                 .map((para) => para.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim())
-                .filter(Boolean)
-                .map((para, i) => (
-                  <p
-                    key={i}
-                    className={`leading-relaxed whitespace-pre-line ${i === 0 ? 'text-lg text-white' : 'text-gray-200'}`}
-                  >
-                    {/* Keep hyphenated words like "long-form" and "Psy-chill" on one line */}
-                    {para.split(/(\S+-\S+)/).map((part, j) =>
-                      j % 2 ? <span key={j} className="whitespace-nowrap">{part}</span> : part
-                    )}
-                  </p>
-                ))}
-            </div>
+                .filter(Boolean)}
+            />
           </section>
         )}
       </div>
