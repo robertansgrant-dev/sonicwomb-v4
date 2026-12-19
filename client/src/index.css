@@ -16,7 +16,7 @@
     /* Thicken beyond Courier's heaviest weight with an outline in the text's own colour */
     -webkit-text-stroke: 0.5px currentColor;
     /* Courier New reads small; scale all rem-based sizes up (a % keeps the visitor's browser setting) */
-    font-size: 112.5%;
+    font-size: 120%;
     min-height: 100vh;
   }
 

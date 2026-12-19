@@ -50,7 +50,7 @@ function Nav() {
           </NavLink>
         ))}
         <NavLink to="/Just_Fractals" className={linkClass}>
-          Just Fractals
+          Fractals
         </NavLink>
         <NavLink to="/admin" className={linkClass}>
           Admin
