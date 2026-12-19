@@ -39,7 +39,7 @@ export default function Landing({ currentMix, onPlay }: Props) {
   return (
     <div className="library-page min-h-screen text-white">
       {/* Top padding clears the SONICWOMB strip and the audio player strip, so no extra player padding here */}
-      <div className="max-w-3xl mx-auto px-4 pt-[500px] sm:pt-[500px] lg:pt-[630px] pb-32 flex flex-col gap-8">
+      <div className="max-w-3xl mx-auto px-4 pt-[750px] sm:pt-[750px] lg:pt-[880px] pb-32 flex flex-col gap-8">
         <h1 className="sr-only">Sonicwomb</h1>
 
         {/* Featured: one per section, only when the admin has picked something */}
