@@ -18,6 +18,7 @@ interface Props {
   highlightId?: number | null;
   emptyText?: string;
   showKind?: boolean; // label each card Mix / Field Recording / Track (for mixed lists)
+  singleColumn?: boolean; // stack cards in one column (home page)
 }
 
 export default function MixGrid({
@@ -36,6 +37,7 @@ export default function MixGrid({
   highlightId,
   emptyText = 'No mixes yet.',
   showKind,
+  singleColumn,
 }: Props) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -92,7 +94,7 @@ export default function MixGrid({
   };
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div className={`grid gap-4 ${singleColumn ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'}`}>
       {mixes.map((mix, i) => (
         <div
           key={mix.id}
