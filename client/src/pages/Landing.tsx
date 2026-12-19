@@ -95,7 +95,9 @@ export default function Landing({ currentMix, onPlay }: Props) {
         setLetteringWidth(Math.round(lettering.width * (span.right - span.left)));
       }
       const letteringBottom = lettering ? lettering.top + lettering.height : speakerTop - 120;
-      const logoCentre = (letteringBottom + speakerTop) / 2 + window.scrollY;
+      // Raised 100px on wider screens (on phones that would cover the lettering)
+      const raise = window.innerWidth >= 768 ? 100 : 0;
+      const logoCentre = (letteringBottom + speakerTop) / 2 - raise + window.scrollY;
       const boxTop = box.getBoundingClientRect().top + window.scrollY;
       const currentPad = parseFloat(getComputedStyle(box).paddingTop);
       // How far the intro sits below the top of the content (i.e. below any Featured cards)
