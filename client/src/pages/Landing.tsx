@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import MixGrid from '../components/MixGrid';
 import { fetchMixes, fetchSite, siteMediaUrl } from '../utils/api';
 import type { SiteSettings } from '../utils/api';
@@ -12,6 +12,9 @@ interface Props {
 
 export default function Landing({ currentMix, onPlay }: Props) {
   const [site, setSite] = useState<SiteSettings | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const introRef = useRef<HTMLElement>(null);
+  const [padTop, setPadTop] = useState<number | null>(null);
   const [items, setItems] = useState<Mix[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -36,10 +39,41 @@ export default function Landing({ currentMix, onPlay }: Props) {
     items.filter((m) => kindOf(m) === k && m.featured === 1 && m.online !== 0)
   );
 
+  // Centre the intro on the womb/speaker logo behind the page (a fixed image sized to the window).
+  // The class padding above is only the fallback until this has measured.
+  useLayoutEffect(() => {
+    const align = () => {
+      const womb = document.getElementById('womb-watermark');
+      const box = boxRef.current;
+      const intro = introRef.current;
+      if (!womb || !box || !intro) return;
+      const logo = womb.getBoundingClientRect();
+      const logoCentre = logo.top + logo.height / 2 + window.scrollY;
+      const boxTop = box.getBoundingClientRect().top + window.scrollY;
+      const currentPad = parseFloat(getComputedStyle(box).paddingTop);
+      // How far the intro sits below the top of the content (i.e. below any Featured cards)
+      const introOffset = intro.getBoundingClientRect().top + window.scrollY - boxTop - currentPad;
+      const pad = logoCentre - intro.offsetHeight / 2 - boxTop - introOffset;
+      setPadTop(Math.max(120, Math.round(pad)));
+    };
+    align();
+    const observer = new ResizeObserver(align);
+    if (introRef.current) observer.observe(introRef.current);
+    window.addEventListener('resize', align);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', align);
+    };
+  }, [site, featured.length]);
+
   return (
     <div className="library-page min-h-screen text-white">
       {/* Top padding clears the SONICWOMB strip and the audio player strip, so no extra player padding here */}
-      <div className="max-w-3xl mx-auto px-4 pt-[730px] lg:pt-[calc(50vh+100px)] pb-32 flex flex-col gap-8">
+      <div
+        ref={boxRef}
+        className="max-w-3xl mx-auto px-4 pt-[730px] lg:pt-[calc(50vh+100px)] pb-32 flex flex-col gap-8"
+        style={padTop !== null ? { paddingTop: padTop } : undefined}
+      >
         <h1 className="sr-only">Sonicwomb</h1>
 
         {/* Featured: one per section, only when the admin has picked something */}
@@ -60,7 +94,7 @@ export default function Landing({ currentMix, onPlay }: Props) {
 
         {/* Introduction, at the foot of the page in smaller text (shadowed to read over the fractals) */}
         {site && (
-          <section className="readable flex flex-col items-center gap-4 text-center text-sm">
+          <section ref={introRef} className="readable flex flex-col items-center gap-4 text-center text-sm">
             {site.intro_photo && (
               <img
                 src={siteMediaUrl(site.intro_photo)}

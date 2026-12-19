@@ -126,6 +126,7 @@ export default function App() {
       <FractalBackground />
       {/* Full-screen logo watermark — screen blend makes black areas show fractal colours */}
       <img
+        id="womb-watermark"
         src="/cropped-womb.png"
         alt=""
         aria-hidden="true"
