@@ -41,28 +41,7 @@ export default function Landing({ currentMix, onPlay }: Props) {
     <div className="library-page min-h-screen text-white">
       {/* Top padding clears the SONICWOMB strip and the audio player strip, so no extra player padding here */}
       <div className="max-w-3xl mx-auto px-4 pt-[160px] sm:pt-[300px] lg:pt-[430px] pb-32 flex flex-col gap-8">
-        {/* Introduction: transparent, with a soft shadow so it reads over the fractals */}
-        {site && (
-          <section className="readable flex flex-col sm:flex-row gap-5 sm:gap-6 items-start">
-            {site.intro_photo && (
-              <img
-                src={siteMediaUrl(site.intro_photo)}
-                alt="Robbie, aka DJ Sinnerji"
-                className="w-40 sm:w-48 aspect-square object-cover rounded-lg flex-shrink-0 shadow-[0_0_24px_rgba(0,0,0,0.8)]"
-              />
-            )}
-            <div className="flex flex-col gap-3 min-w-0">
-              {site.intro_title ? (
-                <h1 className="text-2xl sm:text-3xl font-black text-cyan-400 colour-cycle">{site.intro_title}</h1>
-              ) : (
-                <h1 className="sr-only">Sonicwomb</h1>
-              )}
-              {site.intro_text.split(/\n\s*\n/).map((para, i) => (
-                <p key={i} className="text-white leading-relaxed whitespace-pre-line">{para}</p>
-              ))}
-            </div>
-          </section>
-        )}
+        <h1 className="sr-only">Sonicwomb</h1>
 
         {/* Sections: wide, slim bars in one column */}
         <nav className="flex flex-col gap-3" aria-label="Browse">
@@ -102,6 +81,27 @@ export default function Landing({ currentMix, onPlay }: Props) {
               showKind
               singleColumn
             />
+          </section>
+        )}
+
+        {/* Introduction, at the foot of the page in smaller text (shadowed to read over the fractals) */}
+        {site && (
+          <section className="readable flex flex-col sm:flex-row gap-4 items-start text-sm">
+            {site.intro_photo && (
+              <img
+                src={siteMediaUrl(site.intro_photo)}
+                alt="Robbie, aka DJ Sinnerji"
+                className="w-24 sm:w-28 aspect-square object-cover rounded-lg flex-shrink-0 shadow-[0_0_24px_rgba(0,0,0,0.8)]"
+              />
+            )}
+            <div className="flex flex-col gap-2 min-w-0">
+              {site.intro_title && (
+                <h2 className="text-lg font-black text-cyan-400 colour-cycle">{site.intro_title}</h2>
+              )}
+              {site.intro_text.split(/\n\s*\n/).map((para, i) => (
+                <p key={i} className="text-gray-200 leading-relaxed whitespace-pre-line">{para}</p>
+              ))}
+            </div>
           </section>
         )}
       </div>
