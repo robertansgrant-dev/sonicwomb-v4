@@ -16,6 +16,9 @@ export default function Landing({ currentMix, onPlay }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const introRef = useRef<HTMLElement>(null);
   const [padTop, setPadTop] = useState<number | null>(null);
+  const [letteringWidth, setLetteringWidth] = useState<number | undefined>(undefined);
+  // Where the letters start and end inside the SONICWOMB banner picture (fractions of its width)
+  const letterSpanRef = useRef<{ left: number; right: number } | null>(null);
   const [items, setItems] = useState<Mix[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -48,8 +51,51 @@ export default function Landing({ currentMix, onPlay }: Props) {
       const box = boxRef.current;
       const intro = introRef.current;
       if (!womb || !box || !intro) return;
-      const logo = womb.getBoundingClientRect();
-      const logoCentre = logo.top + logo.height / 2 + window.scrollY;
+      // Aim for the middle of the gap between the bottom of the SONICWOMB lettering and the
+      // top of the visible speaker drawing. Both are object-fit: contain images, so work out
+      // where the picture actually sits inside each box.
+      const strip = document.getElementById('sonicwomb-strip') as HTMLImageElement | null;
+      const contained = (el: HTMLImageElement) => {
+        const r = el.getBoundingClientRect();
+        const ratio = el.naturalWidth && el.naturalHeight ? el.naturalHeight / el.naturalWidth : 1;
+        const h = Math.min(r.height, r.width * ratio);
+        return { top: r.top + (r.height - h) / 2, height: h, width: h / ratio };
+      };
+      const speaker = contained(womb as HTMLImageElement);
+      // The top quarter of the speaker picture is too dark to see through the blend
+      const speakerTop = speaker.top + speaker.height * 0.23;
+      const lettering = strip ? contained(strip) : null;
+      if (strip && lettering) {
+        if (!letterSpanRef.current && strip.complete && strip.naturalWidth) {
+          // Scan the picture once for its first and last columns with any bright pixels
+          try {
+            const c = document.createElement('canvas');
+            c.width = strip.naturalWidth;
+            c.height = strip.naturalHeight;
+            const g = c.getContext('2d')!;
+            g.drawImage(strip, 0, 0);
+            const { data } = g.getImageData(0, 0, c.width, c.height);
+            const bright = (x: number) => {
+              for (let y = 0; y < c.height; y++) {
+                const i = (y * c.width + x) * 4;
+                if (data[i] + data[i + 1] + data[i + 2] > 60) return true;
+              }
+              return false;
+            };
+            let l = 0;
+            let r = c.width - 1;
+            while (l < r && !bright(l)) l++;
+            while (r > l && !bright(r)) r--;
+            letterSpanRef.current = { left: l / c.width, right: (r + 1) / c.width };
+          } catch {
+            letterSpanRef.current = { left: 0, right: 1 };
+          }
+        }
+        const span = letterSpanRef.current ?? { left: 0, right: 1 };
+        setLetteringWidth(Math.round(lettering.width * (span.right - span.left)));
+      }
+      const letteringBottom = lettering ? lettering.top + lettering.height : speakerTop - 120;
+      const logoCentre = (letteringBottom + speakerTop) / 2 + window.scrollY;
       const boxTop = box.getBoundingClientRect().top + window.scrollY;
       const currentPad = parseFloat(getComputedStyle(box).paddingTop);
       // How far the intro sits below the top of the content (i.e. below any Featured cards)
@@ -61,9 +107,13 @@ export default function Landing({ currentMix, onPlay }: Props) {
     const observer = new ResizeObserver(align);
     if (introRef.current) observer.observe(introRef.current);
     window.addEventListener('resize', align);
+    // The image sizes are only known once they've loaded
+    const images = ['womb-watermark', 'sonicwomb-strip'].map((id) => document.getElementById(id)).filter(Boolean) as HTMLElement[];
+    images.forEach((img) => img.addEventListener('load', align));
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', align);
+      images.forEach((img) => img.removeEventListener('load', align));
     };
   }, [site, featured.length]);
 
@@ -107,7 +157,8 @@ export default function Landing({ currentMix, onPlay }: Props) {
               <h2 className="text-lg font-black text-cyan-400 colour-cycle">{site.intro_title}</h2>
             )}
             <HeartText
-              shape="rect"
+              shape="band"
+              bandWidth={letteringWidth}
               paragraphs={site.intro_text
                 .split(/\n\s*\n/)
                 .map((para) => para.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim())

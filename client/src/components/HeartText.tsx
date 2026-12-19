@@ -23,8 +23,10 @@ const Y_BOTTOM = Math.min(...HEART.map(([, y]) => y));
 const HEART_ASPECT = (Y_TOP - Y_BOTTOM) / 32; // heart height / width
 const RECT_ASPECT = 0.28; // rectangle height / width (wide landscape)
 
-export type TextShape = 'heart' | 'rect';
-const ASPECT: Record<TextShape, number> = { heart: HEART_ASPECT, rect: RECT_ASPECT };
+// 'band': a wide strip, full width (up to BAND_MAX_WIDTH) and only as tall as the text needs
+export type TextShape = 'heart' | 'rect' | 'band';
+const BAND_MAX_WIDTH = 1300;
+const ASPECT: Record<TextShape, number> = { heart: HEART_ASPECT, rect: RECT_ASPECT, band: 0 };
 
 interface Segment { left: number; top: number; width: number; words: string[]; fill: number }
 
@@ -83,9 +85,10 @@ function layout(shape: TextShape, words: string[], size: number, width: number, 
 interface Props {
   paragraphs: string[];
   shape?: TextShape;
+  bandWidth?: number; // band only: target width in px (e.g. to match an image above it)
 }
 
-export default function HeartText({ paragraphs, shape = 'heart' }: Props) {
+export default function HeartText({ paragraphs, shape = 'heart', bandWidth }: Props) {
   const [viewport, setViewport] = useState(() => window.innerWidth);
   const [fontsReady, setFontsReady] = useState(false);
   const [result, setResult] = useState<{ size: number; width: number; segments: Segment[] } | null>(null);
@@ -102,24 +105,42 @@ export default function HeartText({ paragraphs, shape = 'heart' }: Props) {
     const ctx = document.createElement('canvas').getContext('2d');
     if (!ctx || !words.length) return;
     let size = fontSizeFor(viewport);
-    const maxWidth = Math.min(MAX_WIDTH, viewport - 24);
+    const maxWidth = Math.min(shape === 'band' ? bandWidth ?? BAND_MAX_WIDTH : MAX_WIDTH, viewport - 24);
     ctx.font = FONT(size);
     const measure = (s: string) => ctx.measureText(s).width;
-    const solve = (w: number) => layout(shape, words, size, w, Math.round(w * ASPECT[shape]), measure);
+    // A band has no height limit: it takes as many rows as the text needs at that width
+    const solve = (w: number) =>
+      layout(shape, words, size, w, shape === 'band' ? 100000 : Math.round(w * ASPECT[shape]), measure);
     // Very long intros on narrow screens: shrink the text until it fits the widest heart allowed
     while (size > 9 && !solve(maxWidth).fits) {
       size -= 0.5;
       ctx.font = FONT(size);
     }
-    // Smallest heart that still holds every word
+    // Smallest shape that still holds every word (a band simply uses the full width)
     let lo = 120;
     let hi = maxWidth;
-    while (hi - lo > 2) {
+    while (shape !== 'band' && hi - lo > 2) {
       const mid = (lo + hi) / 2;
       if (solve(mid).fits) hi = mid;
       else lo = mid;
     }
     let w = Math.round(hi);
+    if (shape === 'band' && bandWidth === undefined) {
+      // Same number of rows, but narrow slightly if that makes the last line fuller
+      // (skipped when the band must match a given width exactly)
+      const rows = (r: ReturnType<typeof solve>) => r.segments.length;
+      const full = solve(maxWidth);
+      let bestFill = full.segments[full.segments.length - 1].fill;
+      for (let cand = maxWidth - 2; cand >= maxWidth * 0.8; cand -= 2) {
+        const r = solve(cand);
+        if (rows(r) !== rows(full)) break;
+        const fill = r.segments[r.segments.length - 1].fill;
+        if (fill > bestFill + 0.01) {
+          bestFill = fill;
+          w = cand;
+        }
+      }
+    }
     if (shape === 'rect') {
       // Try slightly wider blocks and keep the one whose last line is fullest
       let bestFill = -1;
@@ -134,21 +155,26 @@ export default function HeartText({ paragraphs, shape = 'heart' }: Props) {
       }
     }
     setResult({ size, width: w, segments: solve(w).segments });
-  }, [paragraphs, shape, viewport, fontsReady]);
+  }, [paragraphs, shape, bandWidth, viewport, fontsReady]);
 
-  const width = result?.width ?? Math.min(MAX_WIDTH, viewport - 24);
-  const height = Math.round(width * ASPECT[shape]);
+  const width = result?.width ?? Math.min(shape === 'band' ? bandWidth ?? BAND_MAX_WIDTH : MAX_WIDTH, viewport - 24);
+  const lastRow = result?.segments[result.segments.length - 1];
+  const height =
+    shape === 'band'
+      ? (lastRow ? lastRow.top + result!.size * LINE_HEIGHT : 0)
+      : Math.round(width * ASPECT[shape]);
 
   const text = paragraphs.join(' ');
   return (
-    <div className="relative mx-auto" style={{ width, height }}>
+    // A band can be wider than its column; without auto margins the flex parent centres the overflow
+    <div className={shape === 'band' ? 'relative flex-shrink-0' : 'relative mx-auto'} style={{ width, height }}>
       <p className="sr-only">{text}</p>
       {result?.segments.map((seg, i) => {
         const last = i === result.segments.length - 1;
         // Rectangle: every row edge to edge. Heart: centre a lone word or the final row.
         const centre = shape === 'heart'
           ? last || seg.words.length <= 2
-          : seg.words.length === 1 || (last && seg.fill < 0.75);
+          : seg.words.length === 1 || (last && seg.fill < 0.75); // rect and band
         return (
           <div
             key={i}

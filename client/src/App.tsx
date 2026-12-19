@@ -147,6 +147,7 @@ export default function App() {
       {/* Sonicwomb image: behind the player while it's open (z-49, blurred by its glass);
           otherwise behind the page so the cards pass over it */}
       <img
+        id="sonicwomb-strip"
         src="/sonicwomb.jpg"
         alt=""
         aria-hidden="true"
