@@ -9,6 +9,7 @@ interface Props {
   onDelete?: (id: number) => void;
   onEdit?: (mix: Mix) => void;
   onToggleOnline?: (mix: Mix) => void;
+  onToggleFeatured?: (mix: Mix) => void;
   onReorder?: (reordered: Mix[]) => void;
   isAdmin?: boolean;
   loading?: boolean;
@@ -16,6 +17,7 @@ interface Props {
   liveSeconds?: number;
   highlightId?: number | null;
   emptyText?: string;
+  showKind?: boolean; // label each card Mix / Field Recording / Track (for mixed lists)
 }
 
 export default function MixGrid({
@@ -25,6 +27,7 @@ export default function MixGrid({
   onDelete,
   onEdit,
   onToggleOnline,
+  onToggleFeatured,
   onReorder,
   isAdmin,
   loading,
@@ -32,6 +35,7 @@ export default function MixGrid({
   liveSeconds,
   highlightId,
   emptyText = 'No mixes yet.',
+  showKind,
 }: Props) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -111,9 +115,11 @@ export default function MixGrid({
             onDelete={onDelete}
             onEdit={onEdit}
             onToggleOnline={onToggleOnline}
+            onToggleFeatured={onToggleFeatured}
             isAdmin={isAdmin}
             liveSeconds={currentMix?.id === mix.id ? (liveSeconds ?? 0) : 0}
             highlighted={highlightId === mix.id}
+            showKind={showKind}
           />
         </div>
       ))}

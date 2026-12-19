@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Mix } from '../types';
-import { shareSegment } from '../types';
+import { shareSegment, KINDS, kindOf } from '../types';
 import { formatTime } from '../utils/waveform';
 
 interface Props {
@@ -10,9 +10,11 @@ interface Props {
   onDelete?: (id: number) => void;
   onEdit?: (mix: Mix) => void;
   onToggleOnline?: (mix: Mix) => void;
+  onToggleFeatured?: (mix: Mix) => void;
   isAdmin?: boolean;
   liveSeconds?: number;
   highlighted?: boolean;
+  showKind?: boolean;
 }
 
 const GENRE_COLORS: Record<string, string> = {
@@ -39,7 +41,7 @@ function formatTotalTime(seconds: number): string {
   return rh > 0 ? `${d}d ${rh}h` : `${d}d`;
 }
 
-export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onToggleOnline, isAdmin, liveSeconds = 0, highlighted }: Props) {
+export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onToggleOnline, onToggleFeatured, isAdmin, liveSeconds = 0, highlighted, showKind }: Props) {
   const [copied, setCopied] = useState(false);
   const offline = mix.online === 0;
   // Visitors can't play offline mixes; the admin can still preview them
@@ -128,6 +130,7 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
 
         {/* Meta */}
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-400">
+          {showKind && <span className="text-cyan-400/80 uppercase tracking-wider">{KINDS[kindOf(mix)].label}</span>}
           <span>{dateFormatted}</span>
           {mix.event && <span className="truncate">{mix.event}</span>}
           {mix.label && <span className="truncate">{mix.label}</span>}
@@ -163,12 +166,26 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
                 {(mix.filesize / 1024 / 1024).toFixed(1)} MB
               </span>
             )}
+            {onToggleFeatured && (
+              <button
+                onClick={(e) => { e.stopPropagation(); onToggleFeatured(mix); }}
+                aria-pressed={mix.featured === 1}
+                title={mix.featured === 1 ? 'Shown on the home page. Click to un-feature.' : 'Show this on the home page'}
+                className={`ml-auto text-xs font-semibold px-2 py-0.5 rounded border transition-colors ${
+                  mix.featured === 1
+                    ? 'text-yellow-300 border-yellow-300/50 hover:border-yellow-200'
+                    : 'text-gray-400 border-gray-600 hover:text-white hover:border-gray-400'
+                }`}
+              >
+                {mix.featured === 1 ? '★ Featured' : '☆ Feature'}
+              </button>
+            )}
             {onToggleOnline && (
               <button
                 onClick={(e) => { e.stopPropagation(); onToggleOnline(mix); }}
                 aria-pressed={!offline}
                 title={offline ? 'Hidden from play on the public site. Click to put online.' : 'Playable on the public site. Click to take offline.'}
-                className={`ml-auto text-xs font-semibold px-2 py-0.5 rounded border transition-colors ${
+                className={`${onToggleFeatured ? '' : 'ml-auto '}text-xs font-semibold px-2 py-0.5 rounded border transition-colors ${
                   offline
                     ? 'text-gray-400 border-gray-600 hover:text-white hover:border-gray-400'
                     : 'text-cyan-400 border-cyan-400/40 hover:border-cyan-300'

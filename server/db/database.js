@@ -54,6 +54,10 @@ if (!cols.includes('kind')) {
 for (const [name, type] of [['bpm', 'INTEGER'], ['musical_key', 'TEXT'], ['label', 'TEXT']]) {
   if (!cols.includes(name)) db.exec(`ALTER TABLE mixes ADD COLUMN ${name} ${type}`);
 }
+// One featured item per kind, shown on the home page
+if (!cols.includes('featured')) {
+  db.exec('ALTER TABLE mixes ADD COLUMN featured INTEGER NOT NULL DEFAULT 0');
+}
 if (!cols.includes('online')) {
   db.exec('ALTER TABLE mixes ADD COLUMN online INTEGER NOT NULL DEFAULT 1');
 }
@@ -61,6 +65,9 @@ if (!cols.includes('online')) {
 for (const [name, type] of [['sample_rate', 'INTEGER'], ['bitrate', 'INTEGER'], ['vbr', 'INTEGER'], ['channels', 'TEXT'], ['bit_depth', 'INTEGER']]) {
   if (!cols.includes(name)) db.exec(`ALTER TABLE mixes ADD COLUMN ${name} ${type}`);
 }
+
+// Editable site content (home page intro, photo filename)
+db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 
 // Traffic counter: one row per page load. `visitor` is a hash that changes daily (no IPs stored).
 db.exec(`

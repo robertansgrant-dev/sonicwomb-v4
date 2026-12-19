@@ -4,7 +4,8 @@ import MixGrid from '../components/MixGrid';
 import AudioPlayer from '../components/AudioPlayer';
 import EditMixModal from '../components/EditMixModal';
 import TrafficStats from '../components/TrafficStats';
-import { fetchMixes, deleteMix, login, fetchDiskUsage, reorderMixes, excludeThisBrowser, setMixOnline, UnauthorizedError } from '../utils/api';
+import HomePageEditor from '../components/HomePageEditor';
+import { fetchMixes, deleteMix, login, fetchDiskUsage, reorderMixes, excludeThisBrowser, setMixOnline, setMixFeatured, UnauthorizedError } from '../utils/api';
 import type { Mix, MixKind } from '../types';
 import { GENRES, KINDS, KIND_ORDER, kindOf } from '../types';
 import { playerPadding } from '../utils/layout';
@@ -102,6 +103,26 @@ export default function Admin() {
     }
   }, [handleUnauthorized]);
 
+  // One featured item per kind: featuring one clears the others of the same kind
+  const handleToggleFeatured = useCallback(async (mix: Mix) => {
+    const featured = mix.featured !== 1;
+    const kind = kindOf(mix);
+    let previous: Mix[] = [];
+    setMixes((prev) => {
+      previous = prev;
+      return prev.map((m) =>
+        m.id === mix.id ? { ...m, featured: featured ? 1 : 0 } : featured && kindOf(m) === kind ? { ...m, featured: 0 } : m
+      );
+    });
+    try {
+      await setMixFeatured(mix.id, featured);
+    } catch (err) {
+      setMixes(previous);
+      if (err instanceof UnauthorizedError) handleUnauthorized();
+      else alert(err instanceof Error ? err.message : 'Could not change featured');
+    }
+  }, [handleUnauthorized]);
+
   const handleDelete = useCallback(async (id: number) => {
     try {
       await deleteMix(id);
@@ -172,33 +193,36 @@ export default function Admin() {
         </div>
 
         <div className="flex flex-col gap-10">
-          <AdminPanel
-            kind={tab}
-            onKindChange={setTab}
-            onUploaded={handleUploaded}
-            extraGenres={mixes.map((m) => m.genre).filter((g): g is string => g !== null && !(GENRES as string[]).includes(g))}
-            footer={disk && (() => {
-              const usedGb = (disk.used / 1024 ** 3).toFixed(1);
-              const totalGb = (disk.total / 1024 ** 3).toFixed(1);
-              const pct = Math.round((disk.used / disk.total) * 100);
-              const barColor = pct >= 90 ? 'bg-red-500' : pct >= 75 ? 'bg-yellow-400' : 'bg-cyan-400';
-              return (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between text-xs text-gray-400 uppercase tracking-wider">
-                    <span>Storage</span>
-                    <span className="tabular-nums">{usedGb} GB / {totalGb} GB used ({pct}%)</span>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            <AdminPanel
+              kind={tab}
+              onKindChange={setTab}
+              onUploaded={handleUploaded}
+              extraGenres={mixes.map((m) => m.genre).filter((g): g is string => g !== null && !(GENRES as string[]).includes(g))}
+              footer={disk && (() => {
+                const usedGb = (disk.used / 1024 ** 3).toFixed(1);
+                const totalGb = (disk.total / 1024 ** 3).toFixed(1);
+                const pct = Math.round((disk.used / disk.total) * 100);
+                const barColor = pct >= 90 ? 'bg-red-500' : pct >= 75 ? 'bg-yellow-400' : 'bg-cyan-400';
+                return (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between text-xs text-gray-400 uppercase tracking-wider">
+                      <span>Storage</span>
+                      <span className="tabular-nums">{usedGb} GB / {totalGb} GB used ({pct}%)</span>
+                    </div>
+                    <div className="w-full bg-gray-800 rounded-full h-2.5 overflow-hidden">
+                      <div
+                        className={`h-2.5 rounded-full transition-all duration-500 ${barColor}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <p className="text-xs text-gray-500">{(disk.available / 1024 ** 3).toFixed(1)} GB free</p>
                   </div>
-                  <div className="w-full bg-gray-800 rounded-full h-2.5 overflow-hidden">
-                    <div
-                      className={`h-2.5 rounded-full transition-all duration-500 ${barColor}`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  <p className="text-xs text-gray-500">{(disk.available / 1024 ** 3).toFixed(1)} GB free</p>
-                </div>
-              );
-            })()}
-          />
+                );
+              })()}
+            />
+            <HomePageEditor onUnauthorized={handleUnauthorized} />
+          </div>
 
           <section>
             <div className="flex gap-2 mb-4" role="tablist">
@@ -227,6 +251,7 @@ export default function Admin() {
               onDelete={handleDelete}
               onEdit={setEditingMix}
               onToggleOnline={handleToggleOnline}
+              onToggleFeatured={handleToggleFeatured}
               onReorder={handleReorder}
               isAdmin
               loading={loading}

@@ -83,7 +83,7 @@ router.post('/', auth, upload.single('file'), (req, res) => {
     );
     saveAudioInfo(result.lastInsertRowid, req.file.path);
 
-    const mix = db.prepare('SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label FROM mixes WHERE id = ?').get(result.lastInsertRowid);
+    const mix = db.prepare('SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured FROM mixes WHERE id = ?').get(result.lastInsertRowid);
     res.status(201).json(mix);
   } catch (err) {
     console.error('Error saving mix:', err);
@@ -111,7 +111,7 @@ router.patch('/:id/file', auth, upload.single('file'), (req, res) => {
     saveAudioInfo(id, req.file.path);
 
     const updated = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label FROM mixes WHERE id = ?'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured FROM mixes WHERE id = ?'
     ).get(id);
 
     res.json(updated);

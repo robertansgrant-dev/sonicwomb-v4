@@ -4,6 +4,7 @@ import FractalBackground from './components/FractalBackground';
 import AudioPlayer from './components/AudioPlayer';
 import Home from './pages/Home';
 import Library from './pages/Library';
+import Landing from './pages/Landing';
 import Admin from './pages/Admin';
 import { incrementPlayCount } from './utils/api';
 import type { Mix } from './types';
@@ -39,6 +40,15 @@ function Nav() {
   return (
     <nav ref={navRef} className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 sm:px-6 py-1 glass border-b border-white/5">
       <div ref={linksRef} className="flex items-center gap-3 sm:gap-6 overflow-x-auto">
+        <NavLink
+          to="/"
+          end
+          aria-label="Sonicwomb home"
+          className={({ isActive }) => `font-black whitespace-nowrap colour-cycle transition-colors text-sm sm:text-base ${isActive ? 'text-cyan-400' : 'text-cyan-400/70 hover:text-cyan-400'}`}
+        >
+          <span className="sm:hidden">SW</span>
+          <span className="hidden sm:inline">Sonicwomb</span>
+        </NavLink>
         {KIND_ORDER.map((k) => (
           <NavLink
             key={k}
@@ -131,6 +141,7 @@ export default function App() {
       />
       <Nav />
       <Routes>
+        <Route path="/" element={<Landing currentMix={currentMix} onPlay={handlePlay} />} />
         {KIND_ORDER.flatMap((k) => [
           <Route key={k} path={KINDS[k].listPath} element={<Library kind={k} currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />,
           <Route key={`${k}-item`} path={`/${KINDS[k].segment}/:mixId`} element={<Library kind={k} currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />,

@@ -21,6 +21,7 @@ export interface Mix {
   bpm?: number | null;
   musical_key?: string | null;
   label?: string | null;
+  featured?: number;
 }
 
 export type MixKind = 'mix' | 'field' | 'track';
@@ -35,9 +36,9 @@ interface KindInfo {
 
 // Everything that differs between mixes, field recordings and tracks; nav order follows this
 export const KINDS: Record<MixKind, KindInfo> = {
-  mix: { label: 'Mix', plural: 'Mixes', listPath: '/', segment: 'mix', hint: 'A full DJ mix or live set' },
+  mix: { label: 'Mix', plural: 'Mixes', listPath: '/mixes', segment: 'mix', hint: 'DJ mix or live set' },
   field: { label: 'Field Recording', plural: 'Field Recordings', listPath: '/field-recordings', segment: 'field', hint: 'Sound captured on location' },
-  track: { label: 'Track', plural: 'Tracks', listPath: '/tracks', segment: 'track', hint: 'A single track or production' },
+  track: { label: 'Track', plural: 'Tracks', listPath: '/tracks', segment: 'track', hint: 'Music tracks' },
 };
 
 export const KIND_ORDER: MixKind[] = ['mix', 'field', 'track'];

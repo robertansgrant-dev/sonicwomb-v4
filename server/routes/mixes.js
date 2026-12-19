@@ -10,7 +10,7 @@ const { parseBpm } = require('../db/fields');
 router.get('/', (req, res) => {
   try {
     const mixes = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label FROM mixes ORDER BY COALESCE(sort_order, 9999) ASC'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured FROM mixes ORDER BY COALESCE(sort_order, 9999) ASC'
     ).all();
     res.json(mixes);
   } catch (err) {
@@ -60,6 +60,25 @@ router.patch('/:id/online', auth, (req, res) => {
   } catch (err) {
     console.error('Error updating online status:', err);
     res.status(500).json({ error: 'Failed to update online status' });
+  }
+});
+
+// PATCH /api/mixes/:id/featured — feature on the home page (admin); one per kind
+router.patch('/:id/featured', auth, (req, res) => {
+  const { id } = req.params;
+  const { featured } = req.body;
+  if (typeof featured !== 'boolean') return res.status(400).json({ error: 'featured must be true or false' });
+  try {
+    const mix = db.prepare('SELECT kind FROM mixes WHERE id = ?').get(id);
+    if (!mix) return res.status(404).json({ error: 'Mix not found' });
+    db.transaction(() => {
+      if (featured) db.prepare('UPDATE mixes SET featured = 0 WHERE kind = ?').run(mix.kind);
+      db.prepare('UPDATE mixes SET featured = ? WHERE id = ?').run(featured ? 1 : 0, id);
+    })();
+    res.json({ featured });
+  } catch (err) {
+    console.error('Error updating featured:', err);
+    res.status(500).json({ error: 'Failed to update featured' });
   }
 });
 
@@ -127,7 +146,7 @@ router.patch('/:id', auth, (req, res) => {
     );
 
     const updated = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label FROM mixes WHERE id = ?'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured FROM mixes WHERE id = ?'
     ).get(id);
 
     res.json(updated);

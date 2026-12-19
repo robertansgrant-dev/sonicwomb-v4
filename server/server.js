@@ -9,6 +9,7 @@ const jwt = require('jsonwebtoken');
 const mixesRouter = require('./routes/mixes');
 const uploadRouter = require('./routes/upload');
 const statsRouter = require('./routes/stats');
+const { router: siteRouter, SITE_DIR } = require('./routes/site');
 const { backfillAudioInfo } = require('./db/audioInfo');
 
 const app = express();
@@ -42,6 +43,11 @@ app.use('/api/audio', express.static(UPLOADS_DIR, {
     res.set('Accept-Ranges', 'bytes');
     res.set('Access-Control-Allow-Origin', '*');
   },
+}));
+
+// Site images (home page photo)
+app.use('/api/site-media', express.static(SITE_DIR, {
+  setHeaders: (res) => res.set('Access-Control-Allow-Origin', '*'),
 }));
 
 // Admin disk usage
@@ -88,6 +94,7 @@ app.use((req, _res, next) => {
 app.use('/api/mixes', mixesRouter);
 app.use('/api/mixes', uploadRouter);
 app.use('/api', statsRouter);
+app.use('/api/site', siteRouter);
 
 // Serve client build in production
 if (process.env.NODE_ENV === 'production') {

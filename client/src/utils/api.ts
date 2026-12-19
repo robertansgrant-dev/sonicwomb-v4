@@ -223,6 +223,16 @@ export async function setMixOnline(id: number, online: boolean): Promise<void> {
   if (!res.ok) throw new Error('Failed to update online status');
 }
 
+export async function setMixFeatured(id: number, featured: boolean): Promise<void> {
+  const res = await fetch(`${BASE}/mixes/${id}/featured`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ featured }),
+  });
+  if (res.status === 401) throw new UnauthorizedError('Session expired');
+  if (!res.ok) throw new Error('Failed to update featured');
+}
+
 export async function reorderMixes(ids: number[]): Promise<void> {
   const res = await fetch(`${BASE}/mixes/reorder`, {
     method: 'PATCH',
@@ -234,4 +244,50 @@ export async function reorderMixes(ids: number[]): Promise<void> {
 
 export function getAudioUrl(filename: string): string {
   return `${BASE}/audio/${encodeURIComponent(filename)}`;
+}
+
+export interface SiteSettings {
+  intro_title: string;
+  intro_text: string;
+  intro_photo: string; // filename, '' when none
+}
+
+export async function fetchSite(): Promise<SiteSettings> {
+  const res = await fetch(`${BASE}/site`);
+  if (!res.ok) throw new Error('Failed to load site settings');
+  return res.json();
+}
+
+export async function saveSite(data: Pick<SiteSettings, 'intro_title' | 'intro_text'>): Promise<SiteSettings> {
+  const res = await fetch(`${BASE}/site`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(data),
+  });
+  if (res.status === 401) throw new UnauthorizedError('Session expired');
+  if (!res.ok) throw new Error('Save failed');
+  return res.json();
+}
+
+export async function uploadSitePhoto(photo: Blob): Promise<SiteSettings> {
+  const fd = new FormData();
+  fd.append('photo', photo, 'intro.jpg');
+  const res = await fetch(`${BASE}/site/photo`, { method: 'POST', headers: authHeaders(), body: fd });
+  if (res.status === 401) throw new UnauthorizedError('Session expired');
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { error?: string }).error || 'Photo upload failed');
+  }
+  return res.json();
+}
+
+export async function deleteSitePhoto(): Promise<SiteSettings> {
+  const res = await fetch(`${BASE}/site/photo`, { method: 'DELETE', headers: authHeaders() });
+  if (res.status === 401) throw new UnauthorizedError('Session expired');
+  if (!res.ok) throw new Error('Could not remove photo');
+  return res.json();
+}
+
+export function siteMediaUrl(filename: string): string {
+  return `${BASE}/site-media/${encodeURIComponent(filename)}`;
 }
