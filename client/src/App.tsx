@@ -122,7 +122,7 @@ export default function App() {
           objectFit: 'contain',
           zIndex: currentMix ? 49 : -1,
           mixBlendMode: 'screen',
-          animation: 'colour-cycle 8s linear infinite',
+          animation: 'colour-cycle 6s linear infinite',
           clipPath: 'inset(8px 0)',
           opacity: currentMix ? 1 : 0.25,
           transition: 'opacity 1s ease',

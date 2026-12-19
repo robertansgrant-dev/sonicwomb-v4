@@ -88,10 +88,8 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none" aria-hidden="true">
           <svg
             viewBox="0 0 100 100"
-            className={`h-24 w-24 transition-all duration-300 ${
-              isPlaying
-                ? 'text-cyan-400 opacity-30'
-                : 'text-white opacity-[0.12] group-hover:opacity-30 group-hover:scale-110'
+            className={`h-24 w-24 transition-[opacity,transform] duration-300 ${
+              isPlaying ? 'text-cyan-400 opacity-30' : 'text-white opacity-[0.12] group-hover:opacity-30 group-hover:scale-110'
             }`}
             fill="currentColor"
           >
