@@ -60,7 +60,7 @@ export default function Landing({ currentMix, onPlay }: Props) {
 
         {/* Introduction, at the foot of the page in smaller text (shadowed to read over the fractals) */}
         {site && (
-          <section className="readable flex flex-col sm:flex-row gap-4 items-start text-sm">
+          <section className="readable flex flex-col items-center gap-4 text-center text-sm">
             {site.intro_photo && (
               <img
                 src={siteMediaUrl(site.intro_photo)}
@@ -68,7 +68,7 @@ export default function Landing({ currentMix, onPlay }: Props) {
                 className="w-24 sm:w-28 aspect-square object-cover rounded-lg flex-shrink-0 shadow-[0_0_24px_rgba(0,0,0,0.8)]"
               />
             )}
-            <div className="flex flex-col gap-2 min-w-0">
+            <div className="flex flex-col items-center gap-2 min-w-0 max-w-xl">
               {site.intro_title && (
                 <h2 className="text-lg font-black text-cyan-400 colour-cycle">{site.intro_title}</h2>
               )}
