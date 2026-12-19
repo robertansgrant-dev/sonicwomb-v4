@@ -9,13 +9,12 @@
 
   html {
     @apply bg-black text-white;
-    /* Trial: Courier New to match the SONICWOMB logo. Previous: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif */
-    font-family: 'Courier New', Courier, monospace;
-    /* Courier New only has regular and bold; regular is too thin on the dark background */
+    /* Arimo (Google Fonts, loaded in index.html): Helvetica-style and identical on every device;
+       Helvetica/Arial are the fallbacks and match its letter widths */
+    font-family: 'Arimo', Helvetica, Arial, sans-serif;
+    /* Bold reads best over the moving fractal background */
     font-weight: 700;
-    /* Thicken beyond Courier's heaviest weight with an outline in the text's own colour */
-    -webkit-text-stroke: 0.5px currentColor;
-    /* Courier New reads small; scale all rem-based sizes up (a % keeps the visitor's browser setting) */
+    /* Scale all rem-based sizes up (a % keeps the visitor's browser setting) */
     font-size: 120%;
     min-height: 100vh;
   }
