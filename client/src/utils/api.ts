@@ -80,6 +80,7 @@ export async function updateMix(
     bpm?: number;
     musical_key?: string;
     label?: string;
+    youtube?: string; // URL or id; '' removes the video
   }
 ): Promise<Mix> {
   const res = await fetch(`${BASE}/mixes/${id}`, {

@@ -19,7 +19,7 @@ function saveAudioInfo(id, filePath) {
 
 // Fills in quality info for mixes uploaded before it was recorded
 function backfillAudioInfo() {
-  const rows = db.prepare('SELECT id, filename, filepath FROM mixes WHERE sample_rate IS NULL').all();
+  const rows = db.prepare("SELECT id, filename, filepath FROM mixes WHERE sample_rate IS NULL AND filename != ''").all();
   for (const row of rows) {
     const filePath = fs.existsSync(row.filepath) ? row.filepath : path.join(UPLOADS_DIR, row.filename);
     if (fs.existsSync(filePath)) saveAudioInfo(row.id, filePath);

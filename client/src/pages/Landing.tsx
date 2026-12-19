@@ -40,7 +40,7 @@ export default function Landing({ currentMix, onPlay }: Props) {
 
   return (
     <div className="library-page min-h-screen text-white">
-      <div className="max-w-7xl mx-auto px-4 pt-[230px] pb-32 flex flex-col gap-10" style={playerPadding(currentMix !== null)}>
+      <div className="max-w-7xl mx-auto px-4 pt-[230px] pb-32 flex flex-col gap-10" style={playerPadding(currentMix)}>
         {/* Introduction */}
         {site && (
           <section className="flex flex-col sm:flex-row gap-5 sm:gap-6 items-start">
@@ -65,7 +65,7 @@ export default function Landing({ currentMix, onPlay }: Props) {
         )}
 
         {/* Sections */}
-        <section className="grid grid-cols-1 sm:grid-cols-3 gap-4" aria-label="Browse">
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Browse">
           {KIND_ORDER.map((k) => {
             const count = items.filter((m) => kindOf(m) === k).length;
             return (

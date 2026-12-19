@@ -22,9 +22,10 @@ export interface Mix {
   musical_key?: string | null;
   label?: string | null;
   featured?: number;
+  youtube_id?: string | null; // set for items that play a YouTube video
 }
 
-export type MixKind = 'mix' | 'field' | 'track';
+export type MixKind = 'mix' | 'field' | 'track' | 'video';
 
 interface KindInfo {
   label: string; // "Mix"
@@ -39,9 +40,10 @@ export const KINDS: Record<MixKind, KindInfo> = {
   mix: { label: 'Mix', plural: 'Mixes', listPath: '/mixes', segment: 'mix', hint: 'DJ mix or live set' },
   field: { label: 'Field Recording', plural: 'Field Recordings', listPath: '/field-recordings', segment: 'field', hint: 'Sound captured on location' },
   track: { label: 'Track', plural: 'Tracks', listPath: '/tracks', segment: 'track', hint: 'Music tracks' },
+  video: { label: 'Video', plural: 'Videos', listPath: '/videos', segment: 'video', hint: 'Live sets on YouTube' },
 };
 
-export const KIND_ORDER: MixKind[] = ['mix', 'field', 'track'];
+export const KIND_ORDER: MixKind[] = ['mix', 'field', 'track', 'video'];
 
 export function kindOf(mix: Pick<Mix, 'kind'>): MixKind {
   return mix.kind && mix.kind in KINDS ? mix.kind : 'mix';

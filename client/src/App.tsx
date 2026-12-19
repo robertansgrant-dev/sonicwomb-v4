@@ -1,7 +1,7 @@
 import { useState, useCallback, useLayoutEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, NavLink, useLocation } from 'react-router-dom';
 import FractalBackground from './components/FractalBackground';
-import AudioPlayer from './components/AudioPlayer';
+import MediaPlayer from './components/MediaPlayer';
 import Home from './pages/Home';
 import Library from './pages/Library';
 import Landing from './pages/Landing';
@@ -9,7 +9,7 @@ import Admin from './pages/Admin';
 import { incrementPlayCount } from './utils/api';
 import type { Mix } from './types';
 import { KINDS, KIND_ORDER } from './types';
-import { PLAYER_AT_TOP, PLAYER_HEIGHT } from './utils/layout';
+import { PLAYER_AT_TOP, PLAYER_HEIGHT, audioStripOpen } from './utils/layout';
 
 function Nav() {
   const { pathname } = useLocation();
@@ -130,11 +130,11 @@ export default function App() {
           width: '100%',
           height: PLAYER_AT_TOP ? `${PLAYER_HEIGHT}px` : '200px',
           objectFit: 'contain',
-          zIndex: currentMix ? 49 : -1,
+          zIndex: audioStripOpen(currentMix) ? 49 : -1,
           mixBlendMode: 'screen',
           animation: 'colour-cycle 6s linear infinite',
           clipPath: 'inset(8px 0)',
-          opacity: currentMix ? 1 : 0.25,
+          opacity: audioStripOpen(currentMix) ? 1 : 0.25,
           transition: 'opacity 1s ease',
           pointerEvents: 'none',
         }}
@@ -149,7 +149,7 @@ export default function App() {
         <Route path="/Just_Fractals" element={<Home currentMix={currentMix} onPlay={handlePlay} />} />
         <Route path="/admin" element={<Admin />} />
       </Routes>
-      {currentMix && <AudioPlayer key={currentMix.id} mix={currentMix} onClose={handleClose} onPlayStateChange={setIsPlayerPlaying} />}
+      {currentMix && <MediaPlayer key={currentMix.id} mix={currentMix} onClose={handleClose} onPlayStateChange={setIsPlayerPlaying} />}
     </BrowserRouter>
   );
 }

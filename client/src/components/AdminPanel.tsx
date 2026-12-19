@@ -28,6 +28,7 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
   const [bpm, setBpm] = useState('');
   const [musicalKey, setMusicalKey] = useState('');
   const [label, setLabel] = useState('');
+  const [youtube, setYoutube] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [fileDuration, setFileDuration] = useState<number | null>(null);
   const [title, setTitle] = useState('');
@@ -70,7 +71,8 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!file) return setError('Please select a FLAC or MP3 file.');
+      if (kind === 'video' && !youtube.trim()) return setError('Add the YouTube link for this video.');
+      if (!file && !youtube.trim()) return setError('Choose a FLAC or MP3 file, or add a YouTube link.');
       if (!title.trim()) return setError('Title is required.');
       if (!date.trim()) return setError('Date is required.');
       if (!/^\d{2}\/\d{2}\/\d{4}$/.test(date.trim())) return setError('Date must be DD/MM/YYYY.');
@@ -80,7 +82,8 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
       setProgress(0);
 
       const fd = new FormData();
-      fd.append('file', file);
+      if (file && kind !== 'video') fd.append('file', file);
+      if (youtube.trim()) fd.append('youtube', youtube.trim());
       fd.append('title', title.trim());
       fd.append('date', toIso(date.trim()));
       fd.append('kind', kind);
@@ -106,6 +109,7 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
         setBpm('');
         setMusicalKey('');
         setLabel('');
+        setYoutube('');
         setFile(null);
         setFileDuration(null);
         setProgress(null);
@@ -125,7 +129,7 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
       <h2 className="text-cyan-400 font-bold text-lg">Upload</h2>
 
       {/* What is being uploaded */}
-      <div className="grid grid-cols-3 gap-2" role="group" aria-label="What are you uploading?">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" role="group" aria-label="What are you uploading?">
         {KIND_ORDER.map((k) => (
           <button
             key={k}
@@ -145,9 +149,9 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
         ))}
       </div>
 
-      {/* File */}
-      <div className="flex flex-col gap-1">
-        <label className="text-xs text-gray-400 uppercase tracking-wider">Audio File (FLAC or MP3) *</label>
+      {/* File (not for videos) */}
+      {kind !== 'video' && <div className="flex flex-col gap-1">
+        <label className="text-xs text-gray-400 uppercase tracking-wider">Audio File (FLAC or MP3){youtube.trim() ? ' (optional)' : ' *'}</label>
         <input
           ref={fileInputRef}
           type="file"
@@ -161,6 +165,19 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
             {file.name} ({(file.size / 1024 / 1024).toFixed(1)} MB)
           </p>
         )}
+      </div>}
+
+      {/* YouTube */}
+      <div className="flex flex-col gap-1">
+        <label className="text-xs text-gray-400 uppercase tracking-wider">YouTube Link{kind === 'video' ? ' *' : ''}</label>
+        <input
+          type="url"
+          value={youtube}
+          onChange={(e) => setYoutube(e.target.value)}
+          placeholder={kind === 'video' ? 'https://www.youtube.com/watch?v=…' : 'https://youtu.be/… (plays the video instead of audio)'}
+          disabled={uploading}
+          className="input-field"
+        />
       </div>
 
       {/* Title */}
@@ -170,7 +187,7 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder={{ mix: 'e.g. Fabric Live Set', field: 'e.g. Dawn Chorus, Glen Affric', track: 'e.g. Artist - Track Name' }[kind]}
+          placeholder={{ mix: 'e.g. Fabric Live Set', field: 'e.g. Dawn Chorus, Glen Affric', track: 'e.g. Artist - Track Name', video: 'e.g. Live at Glenuig Hall' }[kind]}
           disabled={uploading}
           required
           className="input-field"

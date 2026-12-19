@@ -35,6 +35,7 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
   const [bpm, setBpm] = useState(mix.bpm != null ? String(mix.bpm) : '');
   const [musicalKey, setMusicalKey] = useState(mix.musical_key ?? '');
   const [label, setLabel] = useState(mix.label ?? '');
+  const [youtube, setYoutube] = useState(mix.youtube_id ? `https://youtu.be/${mix.youtube_id}` : '');
   const kind = kindOf(mix);
   const isTrack = kind === 'track';
   const [saving, setSaving] = useState(false);
@@ -97,6 +98,7 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
           bpm: bpm ? Number(bpm) : undefined,
           musical_key: musicalKey.trim() || undefined,
           label: label.trim() || undefined,
+          youtube: youtube.trim(),
         });
         onSaved(updated);
         onClose();
@@ -106,7 +108,7 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
         setSaving(false);
       }
     },
-    [mix.id, title, date, event, genre, tracklist, bpm, musicalKey, label, onSaved, onClose]
+    [mix.id, title, date, event, genre, tracklist, bpm, musicalKey, label, youtube, onSaved, onClose]
   );
 
   return (
@@ -222,8 +224,20 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
           />
         </div>}
 
-        {/* Replace audio file */}
-        <div className="flex flex-col gap-2 border-t border-white/10 pt-4">
+        <div className="flex flex-col gap-1">
+          <label className="text-xs text-gray-400 uppercase tracking-wider">YouTube Link</label>
+          <input
+            type="url"
+            value={youtube}
+            onChange={(e) => setYoutube(e.target.value)}
+            placeholder="https://youtu.be/… (leave empty for audio only)"
+            disabled={saving}
+            className="input-field"
+          />
+        </div>
+
+        {/* Replace audio file (not for videos) */}
+        {kind !== 'video' && <div className="flex flex-col gap-2 border-t border-white/10 pt-4">
           <label className="text-xs text-gray-400 uppercase tracking-wider">Replace Audio File</label>
           <p className="text-xs text-gray-500">Current: {mix.filename}</p>
           <input
@@ -258,7 +272,7 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
               Upload New File
             </button>
           )}
-        </div>
+        </div>}
 
         {error && <p className="text-red-400 text-sm">{error}</p>}
 

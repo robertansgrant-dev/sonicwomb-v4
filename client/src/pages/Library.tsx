@@ -81,7 +81,7 @@ export default function Library({ kind, currentMix, isPlayerPlaying, onPlay }: P
 
   return (
     <div className="library-page min-h-screen text-white">
-      <div className="max-w-7xl mx-auto px-4 pt-[230px] pb-32" style={playerPadding(currentMix !== null)}>
+      <div className="max-w-7xl mx-auto px-4 pt-[230px] pb-32" style={playerPadding(currentMix)}>
 
         {/* Filters */}
         <div className="flex flex-wrap gap-3 mb-6">

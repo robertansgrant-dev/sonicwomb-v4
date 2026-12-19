@@ -6,7 +6,7 @@ const fs = require('fs');
 const db = require('../db/database');
 const auth = require('../middleware/auth');
 const { saveAudioInfo } = require('../db/audioInfo');
-const { parseBpm } = require('../db/fields');
+const { parseBpm, parseYouTubeId } = require('../db/fields');
 
 const UPLOADS_DIR = process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'uploads') : path.join(__dirname, '..', 'uploads');
 if (!fs.existsSync(UPLOADS_DIR)) {
@@ -42,29 +42,27 @@ const upload = multer({
 
 // POST /api/mixes
 router.post('/', auth, upload.single('file'), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ error: 'No file uploaded' });
-  }
-
   const { title, date, event, genre, tracklist, duration, musical_key, label } = req.body;
-  const kind = ['mix', 'field', 'track'].includes(req.body.kind) ? req.body.kind : 'mix';
+  const kind = ['mix', 'field', 'track', 'video'].includes(req.body.kind) ? req.body.kind : 'mix';
+  const youtubeId = req.body.youtube ? parseYouTubeId(req.body.youtube) : '';
+  const reject = (error) => {
+    if (req.file) fs.unlinkSync(req.file.path);
+    return res.status(400).json({ error });
+  };
 
-  if (!title || !title.trim()) {
-    fs.unlinkSync(req.file.path);
-    return res.status(400).json({ error: 'Title is required' });
-  }
-  if (!date || !date.trim()) {
-    fs.unlinkSync(req.file.path);
-    return res.status(400).json({ error: 'Date is required' });
-  }
+  if (youtubeId === undefined) return reject('That YouTube link was not recognised');
+  if (!req.file && !youtubeId) return reject('Add an audio file or a YouTube link');
+  if (kind === 'video' && !youtubeId) return reject('A video needs its YouTube link');
+  if (!title || !title.trim()) return reject('Title is required');
+  if (!date || !date.trim()) return reject('Date is required');
 
   try {
     // Push existing mixes (or tracks) down to make room at the top
     db.prepare('UPDATE mixes SET sort_order = sort_order + 1 WHERE kind = ?').run(kind);
 
     const result = db.prepare(`
-      INSERT INTO mixes (title, date, event, genre, tracklist, duration, filename, filepath, uploadDate, filesize, sort_order, kind, bpm, musical_key, label)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+      INSERT INTO mixes (title, date, event, genre, tracklist, duration, filename, filepath, uploadDate, filesize, sort_order, kind, bpm, musical_key, label, youtube_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
     `).run(
       title.trim(),
       date.trim(),
@@ -72,22 +70,23 @@ router.post('/', auth, upload.single('file'), (req, res) => {
       genre?.trim() || null,
       tracklist?.trim() || null,
       duration ? parseInt(duration, 10) : null,
-      req.file.filename,
-      req.file.path,
+      req.file ? req.file.filename : '',
+      req.file ? req.file.path : '',
       new Date().toISOString(),
-      req.file.size,
+      req.file ? req.file.size : null,
       kind,
       parseBpm(req.body.bpm),
       musical_key?.trim() || null,
-      label?.trim() || null
+      label?.trim() || null,
+      youtubeId || null
     );
-    saveAudioInfo(result.lastInsertRowid, req.file.path);
+    if (req.file) saveAudioInfo(result.lastInsertRowid, req.file.path);
 
-    const mix = db.prepare('SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured FROM mixes WHERE id = ?').get(result.lastInsertRowid);
+    const mix = db.prepare('SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured, youtube_id FROM mixes WHERE id = ?').get(result.lastInsertRowid);
     res.status(201).json(mix);
   } catch (err) {
     console.error('Error saving mix:', err);
-    if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+    if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
     res.status(500).json({ error: 'Failed to save mix' });
   }
 });
@@ -111,7 +110,7 @@ router.patch('/:id/file', auth, upload.single('file'), (req, res) => {
     saveAudioInfo(id, req.file.path);
 
     const updated = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured FROM mixes WHERE id = ?'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured, youtube_id FROM mixes WHERE id = ?'
     ).get(id);
 
     res.json(updated);

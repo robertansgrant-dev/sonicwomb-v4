@@ -131,6 +131,7 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
         {/* Meta */}
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-400">
           {showKind && <span className="text-cyan-400/80 uppercase tracking-wider">{KINDS[kindOf(mix)].label}</span>}
+          {mix.youtube_id && kindOf(mix) !== 'video' && <span className="text-red-400 font-bold">▶ Video</span>}
           <span>{dateFormatted}</span>
           {mix.event && <span className="truncate">{mix.event}</span>}
           {mix.label && <span className="truncate">{mix.label}</span>}
@@ -159,7 +160,7 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
         {isAdmin && (
           <div className="flex items-center gap-2 mt-1">
             <span className="text-xs font-mono uppercase px-1.5 py-0.5 rounded bg-white/5 text-gray-400">
-              {mix.filename.split('.').pop()?.toUpperCase() ?? '?'}
+              {mix.filename ? mix.filename.split('.').pop()?.toUpperCase() : 'YouTube'}
             </span>
             {mix.filesize != null && (
               <span className="text-xs text-gray-500">

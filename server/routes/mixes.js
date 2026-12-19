@@ -4,13 +4,13 @@ const path = require('path');
 const fs = require('fs');
 const db = require('../db/database');
 const auth = require('../middleware/auth');
-const { parseBpm } = require('../db/fields');
+const { parseBpm, parseYouTubeId } = require('../db/fields');
 
 // GET /api/mixes
 router.get('/', (req, res) => {
   try {
     const mixes = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured FROM mixes ORDER BY COALESCE(sort_order, 9999) ASC'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured, youtube_id FROM mixes ORDER BY COALESCE(sort_order, 9999) ASC'
     ).all();
     res.json(mixes);
   } catch (err) {
@@ -123,16 +123,24 @@ router.patch('/:id', auth, (req, res) => {
   const { id } = req.params;
   const { title, date, event, genre, tracklist, musical_key, label } = req.body;
   const bpm = parseBpm(req.body.bpm);
+  // A missing `youtube` field leaves the current video as it is
+  const youtubeGiven = req.body.youtube !== undefined;
+  const parsedYouTube = youtubeGiven ? parseYouTubeId(req.body.youtube) : null;
 
+  if (parsedYouTube === undefined) return res.status(400).json({ error: 'That YouTube link was not recognised' });
   if (!title?.trim()) return res.status(400).json({ error: 'Title is required' });
   if (!date?.trim()) return res.status(400).json({ error: 'Date is required' });
 
   try {
-    const mix = db.prepare('SELECT id FROM mixes WHERE id = ?').get(id);
+    const mix = db.prepare('SELECT id, filename, youtube_id FROM mixes WHERE id = ?').get(id);
     if (!mix) return res.status(404).json({ error: 'Mix not found' });
+    const youtubeId = youtubeGiven ? parsedYouTube : mix.youtube_id;
+    if (!youtubeId && !mix.filename) {
+      return res.status(400).json({ error: 'A video-only item needs its YouTube link' });
+    }
 
     db.prepare(
-      'UPDATE mixes SET title = ?, date = ?, event = ?, genre = ?, tracklist = ?, bpm = ?, musical_key = ?, label = ? WHERE id = ?'
+      'UPDATE mixes SET title = ?, date = ?, event = ?, genre = ?, tracklist = ?, bpm = ?, musical_key = ?, label = ?, youtube_id = ? WHERE id = ?'
     ).run(
       title.trim(),
       date.trim(),
@@ -142,11 +150,12 @@ router.patch('/:id', auth, (req, res) => {
       bpm,
       musical_key?.trim() || null,
       label?.trim() || null,
+      youtubeId || null,
       id
     );
 
     const updated = db.prepare(
-      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured FROM mixes WHERE id = ?'
+      'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured, youtube_id FROM mixes WHERE id = ?'
     ).get(id);
 
     res.json(updated);

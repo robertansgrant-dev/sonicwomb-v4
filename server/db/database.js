@@ -54,6 +54,10 @@ if (!cols.includes('kind')) {
 for (const [name, type] of [['bpm', 'INTEGER'], ['musical_key', 'TEXT'], ['label', 'TEXT']]) {
   if (!cols.includes(name)) db.exec(`ALTER TABLE mixes ADD COLUMN ${name} ${type}`);
 }
+// Optional YouTube video id; an item may be video-only (empty filename/filepath)
+if (!cols.includes('youtube_id')) {
+  db.exec('ALTER TABLE mixes ADD COLUMN youtube_id TEXT');
+}
 // One featured item per kind, shown on the home page
 if (!cols.includes('featured')) {
   db.exec('ALTER TABLE mixes ADD COLUMN featured INTEGER NOT NULL DEFAULT 0');
