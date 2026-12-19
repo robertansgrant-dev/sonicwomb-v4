@@ -39,8 +39,8 @@ export default function Landing({ currentMix, onPlay }: Props) {
 
   return (
     <div className="library-page min-h-screen text-white">
-      {/* 380px top padding already clears the audio player strip, so no extra player padding here */}
-      <div className="max-w-7xl mx-auto px-4 pt-[380px] pb-32 flex flex-col gap-10">
+      {/* 430px top padding already clears the audio player strip, so no extra player padding here */}
+      <div className="max-w-7xl mx-auto px-4 pt-[430px] pb-32 flex flex-col gap-10">
         {/* Introduction */}
         {site && (
           <section className="flex flex-col sm:flex-row gap-5 sm:gap-6 items-start">
