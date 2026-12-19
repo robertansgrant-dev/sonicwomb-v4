@@ -33,13 +33,10 @@ export default function Landing({ currentMix, onPlay }: Props) {
     onPlay(mix);
   }, [currentMix, onPlay]);
 
-  // One item per section, in section order: the admin's featured pick, else the newest online one
-  const featured = KIND_ORDER.flatMap((k) => {
-    const online = items.filter((m) => kindOf(m) === k && m.online !== 0);
-    const pick = online.find((m) => m.featured === 1)
-      ?? online.sort((a, b) => b.uploadDate.localeCompare(a.uploadDate))[0];
-    return pick ? [pick] : [];
-  });
+  // The admin's featured pick for each section (online only), in section order; nothing is shown by default
+  const featured = KIND_ORDER.flatMap((k) =>
+    items.filter((m) => kindOf(m) === k && m.featured === 1 && m.online !== 0)
+  );
 
   return (
     <div className="library-page min-h-screen text-white">
@@ -96,7 +93,8 @@ export default function Landing({ currentMix, onPlay }: Props) {
           })}
         </section>
 
-        {/* Featured: one per section */}
+        {/* Featured: one per section, only when the admin has picked something */}
+        {featured.length > 0 && (
         <section>
           <h2 className="text-xs uppercase tracking-widest text-gray-500 mb-4">Featured</h2>
           <MixGrid
@@ -106,9 +104,9 @@ export default function Landing({ currentMix, onPlay }: Props) {
             loading={loading}
             error={error}
             showKind
-            emptyText="Nothing uploaded yet."
           />
         </section>
+        )}
       </div>
     </div>
   );
