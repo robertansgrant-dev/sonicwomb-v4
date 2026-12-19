@@ -95,8 +95,8 @@ export default function Landing({ currentMix, onPlay }: Props) {
         setLetteringWidth(Math.round(lettering.width * (span.right - span.left)));
       }
       const letteringBottom = lettering ? lettering.top + lettering.height : speakerTop - 120;
-      // Raised 100px on wider screens (on phones that would cover the lettering)
-      const raise = window.innerWidth >= 768 ? 100 : 0;
+      // Raised 50px on wider screens (on phones that would cover the lettering)
+      const raise = window.innerWidth >= 768 ? 50 : 0;
       const logoCentre = (letteringBottom + speakerTop) / 2 - raise + window.scrollY;
       const boxTop = box.getBoundingClientRect().top + window.scrollY;
       const currentPad = parseFloat(getComputedStyle(box).paddingTop);
