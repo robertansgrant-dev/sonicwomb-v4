@@ -5,7 +5,7 @@ import { useLayoutEffect, useState } from 'react';
 // justified so the row edges trace the outline. The font stays a fixed readable size and the
 // heart is sized so the words exactly fill it (more rows = a clearer heart shape).
 
-const MAX_WIDTH = 640;
+const MAX_WIDTH = 760;
 const fontSizeFor = (viewport: number) => (viewport < 640 ? 15 : 17);
 const LINE_HEIGHT = 1.28;
 const FONT = (size: number) => `700 ${size}px Arimo, Helvetica, Arial, sans-serif`;
@@ -21,7 +21,7 @@ const HEART: [number, number][] = Array.from({ length: 480 }, (_, i) => {
 const Y_TOP = Math.max(...HEART.map(([, y]) => y));
 const Y_BOTTOM = Math.min(...HEART.map(([, y]) => y));
 const HEART_ASPECT = (Y_TOP - Y_BOTTOM) / 32; // heart height / width
-const RECT_ASPECT = 0.45; // rectangle height / width (landscape)
+const RECT_ASPECT = 0.28; // rectangle height / width (wide landscape)
 
 export type TextShape = 'heart' | 'rect';
 const ASPECT: Record<TextShape, number> = { heart: HEART_ASPECT, rect: RECT_ASPECT };
