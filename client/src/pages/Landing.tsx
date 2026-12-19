@@ -46,7 +46,7 @@ export default function Landing({ currentMix, onPlay }: Props) {
       <div className="max-w-7xl mx-auto px-4 pt-[230px] pb-32 flex flex-col gap-10" style={playerPadding(currentMix !== null)}>
         {/* Introduction */}
         {site && (
-          <section className="glass rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row gap-5 sm:gap-6 items-start">
+          <section className="flex flex-col sm:flex-row gap-5 sm:gap-6 items-start">
             {site.intro_photo && (
               <img
                 src={siteMediaUrl(site.intro_photo)}
