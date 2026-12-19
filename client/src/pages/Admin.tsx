@@ -238,7 +238,7 @@ export default function Admin() {
         </div>
       </div>
 
-      {currentMix && <AudioPlayer mix={currentMix} onClose={() => setCurrentMix(null)} />}
+      {currentMix && <AudioPlayer key={currentMix.id} mix={currentMix} onClose={() => setCurrentMix(null)} />}
       {editingMix && (
         <EditMixModal
           mix={editingMix}

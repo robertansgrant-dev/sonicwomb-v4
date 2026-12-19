@@ -138,7 +138,7 @@ export default function App() {
         <Route path="/Just_Fractals" element={<Home currentMix={currentMix} onPlay={handlePlay} />} />
         <Route path="/admin" element={<Admin />} />
       </Routes>
-      {currentMix && <AudioPlayer mix={currentMix} onClose={handleClose} onPlayStateChange={setIsPlayerPlaying} />}
+      {currentMix && <AudioPlayer key={currentMix.id} mix={currentMix} onClose={handleClose} onPlayStateChange={setIsPlayerPlaying} />}
     </BrowserRouter>
   );
 }

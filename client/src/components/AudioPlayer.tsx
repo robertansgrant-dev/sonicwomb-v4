@@ -19,10 +19,13 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
   const rafRef = useRef<number>(0);
   const pendingSecondsRef = useRef(0);
   const lastTimeRef = useRef<number | null>(null);
-  // true until the first audio.play() succeeds; reset when track ends naturally
-  const needsPlayRef = useRef(true);
+  const closeTimerRef = useRef<number>(0);
 
   const [playing, setPlaying] = useState(false);
+  // Shown under the transport: buffering, autoplay blocked by the browser, or load failure
+  const [buffering, setBuffering] = useState(true);
+  const [needsTap, setNeedsTap] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1.0);
@@ -49,7 +52,9 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
     img.src = '/cropped-womb.png';
   }, []);
 
-  const setupAudio = useCallback(async () => {
+  // Builds the Web Audio graph (for the waveform). Synchronous so that play() can still be
+  // called straight away inside the user's tap.
+  const setupAudio = useCallback(() => {
     const audio = audioRef.current;
     if (!audio || ctxRef.current) return;
 
@@ -75,8 +80,6 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
     ctxRef.current = audioCtx;
     analyserRef.current = analyser;
     sourceRef.current = source;
-
-    await audioCtx.resume();
   }, []);
 
   const drawFrame = useCallback(() => {
@@ -110,30 +113,60 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
     }
   }, [mix.id]);
 
-  const togglePlay = useCallback(async () => {
+  // Starts (or resumes) playback. Safe to call from a tap, the media keys, or on mount.
+  const startPlayback = useCallback(async () => {
     const audio = audioRef.current;
     if (!audio) return;
-
-    if (!playing) {
-      if (!ctxRef.current) await setupAudio();
-      if (ctxRef.current?.state === 'suspended') await ctxRef.current.resume();
-      lastTimeRef.current = audio.currentTime;
-      if (needsPlayRef.current) {
-        // First play, or after track ended — must call audio.play()
-        needsPlayRef.current = false;
-        await audio.play();
-      } else {
-        // Resume after our own pause — use playbackRate to avoid
-        // releasing/re-acquiring audio focus (which triggers the OS beep)
-        audio.playbackRate = 1;
-      }
-      setPlaying(true);
-    } else {
-      flushListenTime();
+    setupAudio();
+    const ctx = ctxRef.current;
+    lastTimeRef.current = audio.currentTime;
+    // Our pause sets playbackRate to 0 (avoids the OS focus beep); a real play() is only
+    // needed when the element is actually paused — first start, after an error or the end
+    audio.playbackRate = 1;
+    try {
+      const resumed = ctx && ctx.state !== 'running' ? ctx.resume().catch(() => {}) : null;
+      if (audio.paused) await audio.play();
+      // resume() can stay pending forever outside a tap on some browsers, so don't wait long
+      await Promise.race([resumed, new Promise((r) => setTimeout(r, 1500))]);
+    } catch (err) {
+      setPlaying(false);
+      if (err instanceof DOMException && err.name === 'NotAllowedError') setNeedsTap(true);
+      return;
+    }
+    if (ctx && ctx.state !== 'running') {
+      // The element is playing but the browser kept the audio graph asleep, so it would be
+      // silent. Hold it and ask for a tap, which is allowed to wake the graph.
       audio.playbackRate = 0;
       setPlaying(false);
+      setNeedsTap(true);
+      return;
     }
-  }, [playing, setupAudio, flushListenTime]);
+    setNeedsTap(false);
+    setLoadError(false);
+    setPlaying(true);
+  }, [setupAudio]);
+
+  const pausePlayback = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    flushListenTime();
+    audio.playbackRate = 0;
+    setPlaying(false);
+  }, [flushListenTime]);
+
+  const togglePlay = useCallback(() => {
+    if (playing) pausePlayback();
+    else startPlayback();
+  }, [playing, startPlayback, pausePlayback]);
+
+  const retryLoad = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    setLoadError(false);
+    setBuffering(true);
+    audio.load();
+    startPlayback();
+  }, [startPlayback]);
 
   const handleSeek = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const audio = audioRef.current;
@@ -161,22 +194,8 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
       artist: mix.event || 'SonicWomb',
       album: 'SonicWomb',
     });
-    navigator.mediaSession.setActionHandler('play', () => {
-      const audio = audioRef.current;
-      if (!audio) return;
-      if (needsPlayRef.current) {
-        needsPlayRef.current = false;
-        audio.play().then(() => setPlaying(true)).catch(() => {});
-      } else {
-        audio.playbackRate = 1;
-        setPlaying(true);
-      }
-    });
-    navigator.mediaSession.setActionHandler('pause', () => {
-      flushListenTime();
-      if (audioRef.current) audioRef.current.playbackRate = 0;
-      setPlaying(false);
-    });
+    navigator.mediaSession.setActionHandler('play', () => { startPlayback(); });
+    navigator.mediaSession.setActionHandler('pause', pausePlayback);
     navigator.mediaSession.setActionHandler('seekto', (details) => {
       const audio = audioRef.current;
       if (audio && details.seekTime != null) {
@@ -184,30 +203,31 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
         setCurrentTime(details.seekTime);
       }
     });
-  }, [mix.title, mix.event, flushListenTime]);
+  }, [mix.title, mix.event, startPlayback, pausePlayback]);
 
-  // Auto-play when player mounts (card click is the user gesture)
+  // Auto-play when the player mounts. The card click is the user gesture, so play() is
+  // called immediately (not after buffering) to stay within the browser's allowance.
+  // The player is keyed by mix id in its parents, so this runs once per mix.
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
+    startPlayback();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-    const start = async () => {
-      if (!ctxRef.current) await setupAudio();
-      if (ctxRef.current?.state === 'suspended') await ctxRef.current.resume();
-      needsPlayRef.current = false;
-      audio.playbackRate = 1;
-      await audio.play();
-      setPlaying(true);
+  // If the browser kept the audio graph asleep, any tap on the page may wake it
+  useEffect(() => {
+    if (!needsTap) return;
+    const wake = () => {
+      const ctx = ctxRef.current;
+      if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
     };
-
-    if (audio.readyState >= 3) {
-      start().catch(() => {});
-    } else {
-      audio.addEventListener('canplay', () => start().catch(() => {}), { once: true });
-    }
-  }, [setupAudio]);
+    document.addEventListener('pointerdown', wake, true);
+    return () => document.removeEventListener('pointerdown', wake, true);
+  }, [needsTap]);
 
   useEffect(() => {
+    // React's dev StrictMode unmounts and remounts once; cancel the close scheduled by that
+    // fake unmount, because an audio element can only ever be attached to one AudioContext
+    clearTimeout(closeTimerRef.current);
     window.dispatchEvent(new CustomEvent('player-open'));
     return () => {
       // Flush any unsubmitted listen time on close
@@ -216,7 +236,8 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
         pendingSecondsRef.current = 0;
       }
       window.dispatchEvent(new CustomEvent('player-close'));
-      ctxRef.current?.close();
+      const ctx = ctxRef.current;
+      closeTimerRef.current = window.setTimeout(() => ctx?.close(), 0);
       cancelAnimationFrame(rafRef.current);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -268,7 +289,9 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
           <button onClick={() => skip(-10)} className="hidden sm:inline-flex text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">-10s</button>
           <button
             onClick={togglePlay}
-            className="w-10 h-10 rounded-full border-2 border-cyan-400 text-cyan-400 hover:bg-cyan-400 hover:text-black transition-colors flex items-center justify-center"
+            className={`w-10 h-10 rounded-full border-2 border-cyan-400 text-cyan-400 hover:bg-cyan-400 hover:text-black transition-colors flex items-center justify-center ${
+              needsTap ? 'animate-pulse ring-2 ring-cyan-400/60 ring-offset-2 ring-offset-black' : ''
+            }`}
             aria-label={playing ? 'Pause' : 'Play'}
           >
             {playing ? (
@@ -287,6 +310,22 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
           <button onClick={() => skip(300)} className="text-cyan-400 hover:text-white transition-colors text-xs font-bold tabular-nums border border-cyan-400/50 rounded px-1.5 py-0.5 leading-none">+5m</button>
         </div>
       </div>
+
+      {/* Playback status, under the transport */}
+      {(loadError || needsTap || (buffering && !playing)) && (
+        <div className="absolute left-1/2 -translate-x-1/2 z-10 text-xs whitespace-nowrap" style={{ bottom: 6 }}>
+          {loadError ? (
+            <span className="text-red-400">
+              Couldn't load audio ·{' '}
+              <button onClick={retryLoad} className="underline hover:text-white">Retry</button>
+            </span>
+          ) : needsTap ? (
+            <span className="text-cyan-400 animate-pulse">Tap ▶ to play</span>
+          ) : (
+            <span className="text-gray-400 animate-pulse">Loading…</span>
+          )}
+        </div>
+      )}
 
       {/* Time + vol — fixed to the far right of the panel */}
       <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-3 pointer-events-none z-10">
@@ -341,7 +380,11 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
             saveDuration(mix.id, Math.round(d)).catch(() => {});
           }
         }}
-        onEnded={() => { needsPlayRef.current = true; flushListenTime(); setPlaying(false); }}
+        onWaiting={() => setBuffering(true)}
+        onPlaying={() => { setBuffering(false); setLoadError(false); }}
+        onCanPlay={() => setBuffering(false)}
+        onError={() => { setLoadError(true); setBuffering(false); setPlaying(false); }}
+        onEnded={() => { flushListenTime(); setPlaying(false); }}
       />
     </div>
   );
