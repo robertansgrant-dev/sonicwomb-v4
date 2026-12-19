@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 
-// Lays the words themselves out as a heart. Each text row is intersected with the heart curve
+// Lays the words themselves out as a shape: a heart, or a plain rectangle. Each text row is intersected with the heart curve
 // (two pieces across the lobes, one below), filled with words measured in the real font, and
 // justified so the row edges trace the outline. The font stays a fixed readable size and the
 // heart is sized so the words exactly fill it (more rows = a clearer heart shape).
@@ -20,9 +20,13 @@ const HEART: [number, number][] = Array.from({ length: 480 }, (_, i) => {
 });
 const Y_TOP = Math.max(...HEART.map(([, y]) => y));
 const Y_BOTTOM = Math.min(...HEART.map(([, y]) => y));
-const ASPECT = (Y_TOP - Y_BOTTOM) / 32; // heart height / width
+const HEART_ASPECT = (Y_TOP - Y_BOTTOM) / 32; // heart height / width
+const RECT_ASPECT = 0.45; // rectangle height / width (landscape)
 
-interface Segment { left: number; top: number; width: number; words: string[] }
+export type TextShape = 'heart' | 'rect';
+const ASPECT: Record<TextShape, number> = { heart: HEART_ASPECT, rect: RECT_ASPECT };
+
+interface Segment { left: number; top: number; width: number; words: string[]; fill: number }
 
 // The horizontal pieces of the heart at height `py` (px from the top), as [left, right] in px
 function rowIntervals(py: number, width: number, height: number): [number, number][] {
@@ -40,16 +44,18 @@ function rowIntervals(py: number, width: number, height: number): [number, numbe
   return out;
 }
 
-function layout(words: string[], size: number, width: number, height: number, measure: (s: string) => number) {
+function layout(shape: TextShape, words: string[], size: number, width: number, height: number, measure: (s: string) => number) {
   const lineHeight = size * LINE_HEIGHT;
   const space = measure(' ');
-  const inset = size * 0.55;
+  const inset = shape === 'heart' ? size * 0.55 : 0;
+  const intervals = (py: number): [number, number][] =>
+    shape === 'heart' ? rowIntervals(py, width, height) : [[0, width]];
   const segments: Segment[] = [];
   let next = 0;
   for (let top = 0; top + lineHeight <= height && next < words.length; top += lineHeight) {
     // A row only counts where the heart is that wide across the whole line height
-    const a = rowIntervals(top + lineHeight * 0.2, width, height);
-    const b = rowIntervals(top + lineHeight * 0.8, width, height);
+    const a = intervals(top + lineHeight * 0.2);
+    const b = intervals(top + lineHeight * 0.8);
     const pieces = a
       .map(([l, r]) => {
         const match = b.find(([l2, r2]) => r2 > l && l2 < r);
@@ -68,7 +74,7 @@ function layout(words: string[], size: number, width: number, height: number, me
         used = needed;
         next++;
       }
-      if (line.length) segments.push({ left, top, width: room, words: line });
+      if (line.length) segments.push({ left, top, width: room, words: line, fill: used / room });
     }
   }
   return { segments, fits: next >= words.length };
@@ -76,9 +82,10 @@ function layout(words: string[], size: number, width: number, height: number, me
 
 interface Props {
   paragraphs: string[];
+  shape?: TextShape;
 }
 
-export default function HeartText({ paragraphs }: Props) {
+export default function HeartText({ paragraphs, shape = 'heart' }: Props) {
   const [viewport, setViewport] = useState(() => window.innerWidth);
   const [fontsReady, setFontsReady] = useState(false);
   const [result, setResult] = useState<{ size: number; width: number; segments: Segment[] } | null>(null);
@@ -98,7 +105,7 @@ export default function HeartText({ paragraphs }: Props) {
     const maxWidth = Math.min(MAX_WIDTH, viewport - 24);
     ctx.font = FONT(size);
     const measure = (s: string) => ctx.measureText(s).width;
-    const solve = (w: number) => layout(words, size, w, Math.round(w * ASPECT), measure);
+    const solve = (w: number) => layout(shape, words, size, w, Math.round(w * ASPECT[shape]), measure);
     // Very long intros on narrow screens: shrink the text until it fits the widest heart allowed
     while (size > 9 && !solve(maxWidth).fits) {
       size -= 0.5;
@@ -112,12 +119,25 @@ export default function HeartText({ paragraphs }: Props) {
       if (solve(mid).fits) hi = mid;
       else lo = mid;
     }
-    const w = Math.round(hi);
+    let w = Math.round(hi);
+    if (shape === 'rect') {
+      // Try slightly wider blocks and keep the one whose last line is fullest
+      let bestFill = -1;
+      for (let cand = w; cand <= Math.min(maxWidth, w * 1.3); cand += 2) {
+        const r = solve(cand);
+        const fill = r.fits ? r.segments[r.segments.length - 1].fill : -1;
+        if (fill > bestFill + 0.01) {
+          bestFill = fill;
+          w = cand;
+        }
+        if (fill > 0.92) break;
+      }
+    }
     setResult({ size, width: w, segments: solve(w).segments });
-  }, [paragraphs, viewport, fontsReady]);
+  }, [paragraphs, shape, viewport, fontsReady]);
 
   const width = result?.width ?? Math.min(MAX_WIDTH, viewport - 24);
-  const height = Math.round(width * ASPECT);
+  const height = Math.round(width * ASPECT[shape]);
 
   const text = paragraphs.join(' ');
   return (
@@ -125,7 +145,10 @@ export default function HeartText({ paragraphs }: Props) {
       <p className="sr-only">{text}</p>
       {result?.segments.map((seg, i) => {
         const last = i === result.segments.length - 1;
-        const centre = last || seg.words.length <= 2;
+        // Rectangle: every row edge to edge. Heart: centre a lone word or the final row.
+        const centre = shape === 'heart'
+          ? last || seg.words.length <= 2
+          : seg.words.length === 1 || (last && seg.fill < 0.75);
         return (
           <div
             key={i}

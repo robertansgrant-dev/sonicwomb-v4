@@ -107,6 +107,7 @@ export default function Landing({ currentMix, onPlay }: Props) {
               <h2 className="text-lg font-black text-cyan-400 colour-cycle">{site.intro_title}</h2>
             )}
             <HeartText
+              shape="rect"
               paragraphs={site.intro_text
                 .split(/\n\s*\n/)
                 .map((para) => para.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim())
