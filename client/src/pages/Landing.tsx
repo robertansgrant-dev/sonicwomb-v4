@@ -113,7 +113,7 @@ export default function Landing({ currentMix, onPlay }: Props) {
                 .map((para, i) => (
                   <p
                     key={i}
-                    className={`leading-relaxed whitespace-pre-line ${i === 0 ? 'text-base text-white' : 'text-gray-200'}`}
+                    className={`leading-relaxed whitespace-pre-line ${i === 0 ? 'text-lg text-white' : 'text-gray-200'}`}
                   >
                     {/* Keep hyphenated words like "long-form" and "Psy-chill" on one line */}
                     {para.split(/(\S+-\S+)/).map((part, j) =>
