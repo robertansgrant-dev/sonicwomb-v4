@@ -77,19 +77,43 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
   return (
     <article
       id={`mix-${mix.id}`}
-      className={`glass rounded-xl overflow-hidden group transition-all duration-700 ${
+      className={`relative glass rounded-xl overflow-hidden group transition-all duration-700 ${
         playable ? 'cursor-pointer hover:scale-[1.02] active:scale-[0.98]' : 'cursor-default'
       } ${highlighted ? 'ring-2 ring-cyan-400 shadow-[0_0_30px_rgba(34,211,238,0.6)]' : ''}`}
       onClick={playable ? () => onPlay(mix) : undefined}
       aria-label={playable ? `Play ${mix.title}` : `${mix.title} (offline)`}
     >
+      {/* Large play (or pause, while playing) symbol behind the card content */}
+      {playable && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none" aria-hidden="true">
+          <svg
+            viewBox="0 0 100 100"
+            className={`h-24 w-24 transition-all duration-300 ${
+              isPlaying
+                ? 'text-cyan-400 opacity-30'
+                : 'text-white opacity-[0.12] group-hover:opacity-30 group-hover:scale-110'
+            }`}
+            fill="currentColor"
+          >
+            {isPlaying ? (
+              <>
+                <rect x="24" y="16" width="18" height="68" rx="4" />
+                <rect x="58" y="16" width="18" height="68" rx="4" />
+              </>
+            ) : (
+              <path d="M30 14 L84 50 L30 86 Z" strokeLinejoin="round" stroke="currentColor" strokeWidth="8" />
+            )}
+          </svg>
+        </div>
+      )}
+
       {/* Genre accent bar */}
       <div
-        className="h-0.5 w-full"
+        className="relative h-0.5 w-full"
         style={{ background: `linear-gradient(90deg, ${genreColor}, transparent)` }}
       />
 
-      <div className="p-4 flex flex-col gap-2">
+      <div className="relative p-4 flex flex-col gap-2">
         {/* Title */}
         <div className="flex items-start gap-2">
           <h3 className={`font-bold text-base leading-tight truncate transition-colors ${
