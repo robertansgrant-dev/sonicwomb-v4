@@ -14,21 +14,12 @@ import { PLAYER_AT_TOP, PLAYER_HEIGHT, audioStripOpen } from './utils/layout';
 function Nav() {
   const { pathname } = useLocation();
   const navRef = useRef<HTMLElement>(null);
-  const linksRef = useRef<HTMLDivElement>(null);
-  const titleRef = useRef<HTMLSpanElement>(null);
-  const [titleFits, setTitleFits] = useState(false);
 
-  // Publish the nav's height as --nav-h so the player can sit directly beneath it,
-  // and only show the centred title when it clears the links
+  // Publish the nav's height as --nav-h so the player can sit directly beneath it
   useLayoutEffect(() => {
     const nav = navRef.current;
     if (!nav) return;
-    const update = () => {
-      document.documentElement.style.setProperty('--nav-h', `${nav.offsetHeight}px`);
-      const links = linksRef.current?.getBoundingClientRect();
-      const title = titleRef.current?.getBoundingClientRect();
-      if (links && title) setTitleFits(title.left > links.right + 24);
-    };
+    const update = () => document.documentElement.style.setProperty('--nav-h', `${nav.offsetHeight}px`);
     update();
     const observer = new ResizeObserver(update);
     observer.observe(nav);
@@ -39,7 +30,7 @@ function Nav() {
 
   return (
     <nav ref={navRef} className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 sm:px-6 py-1 glass border-b border-white/5">
-      <div ref={linksRef} className="flex items-center gap-3 sm:gap-6 overflow-x-auto">
+      <div className="flex items-center gap-3 sm:gap-6 overflow-x-auto">
         <NavLink
           to="/"
           end
@@ -66,16 +57,6 @@ function Nav() {
           Admin
         </NavLink>
       </div>
-      {/* Centred on the page (so it lines up with the middle of the cards); hidden when it would hit the links */}
-      <span
-        ref={titleRef}
-        aria-hidden={!titleFits}
-        className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-base text-gray-400/75 font-bold tracking-wide colour-cycle pointer-events-none ${
-          titleFits ? '' : 'invisible'
-        }`}
-      >
-        {'-<Divine Crenulations>-'}
-      </span>
     </nav>
   );
 }
