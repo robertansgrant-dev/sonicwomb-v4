@@ -1,10 +1,9 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
 import MixGrid from '../components/MixGrid';
 import { fetchMixes, fetchSite, siteMediaUrl } from '../utils/api';
 import type { SiteSettings } from '../utils/api';
 import type { Mix } from '../types';
-import { KINDS, KIND_ORDER, kindOf } from '../types';
+import { KIND_ORDER, kindOf } from '../types';
 
 interface Props {
   currentMix: Mix | null;
@@ -42,31 +41,6 @@ export default function Landing({ currentMix, onPlay }: Props) {
       {/* Top padding clears the SONICWOMB strip and the audio player strip, so no extra player padding here */}
       <div className="max-w-3xl mx-auto px-4 pt-[160px] sm:pt-[300px] lg:pt-[430px] pb-32 flex flex-col gap-8">
         <h1 className="sr-only">Sonicwomb</h1>
-
-        {/* Sections: wide, slim bars in one column */}
-        <nav className="flex flex-col gap-3" aria-label="Browse">
-          {KIND_ORDER.map((k) => {
-            const count = items.filter((m) => kindOf(m) === k).length;
-            return (
-              <Link
-                key={k}
-                to={KINDS[k].listPath}
-                className="glass rounded-xl group flex items-center gap-4 px-4 sm:px-5 py-3 transition-transform hover:scale-[1.01] active:scale-[0.99]"
-              >
-                <svg viewBox="0 0 100 100" className="h-9 w-9 flex-shrink-0 text-cyan-400 opacity-70 transition-opacity group-hover:opacity-100" fill="currentColor" aria-hidden="true">
-                  <path d="M30 14 L84 50 L30 86 Z" strokeLinejoin="round" stroke="currentColor" strokeWidth="8" />
-                </svg>
-                <p className="min-w-0 flex-1 truncate">
-                  <span className="text-lg sm:text-xl font-black text-white group-hover:text-cyan-400 transition-colors">{KINDS[k].plural}</span>
-                  <span className="text-sm text-gray-300"> · {KINDS[k].hint}</span>
-                </p>
-                {!loading && (
-                  <span className="text-sm text-gray-300 tabular-nums whitespace-nowrap">{count} →</span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
 
         {/* Featured: one per section, only when the admin has picked something */}
         {featured.length > 0 && (

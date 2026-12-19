@@ -1,4 +1,4 @@
-import { useState, useCallback, useLayoutEffect, useRef } from 'react';
+import { useState, useCallback, useLayoutEffect, useRef, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, NavLink, useLocation } from 'react-router-dom';
 import FractalBackground from './components/FractalBackground';
 import MediaPlayer from './components/MediaPlayer';
@@ -14,6 +14,7 @@ import { PLAYER_AT_TOP, PLAYER_HEIGHT, audioStripOpen } from './utils/layout';
 function Nav() {
   const { pathname } = useLocation();
   const navRef = useRef<HTMLElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // Publish the nav's height as --nav-h so the player can sit directly beneath it
   useLayoutEffect(() => {
@@ -25,38 +26,83 @@ function Nav() {
     observer.observe(nav);
     return () => observer.disconnect();
   }, []);
-  const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `text-xs sm:text-sm whitespace-nowrap transition-colors ${isActive ? 'text-cyan-400' : 'text-gray-400 hover:text-white'}`;
+
+  // Close the phone menu after navigating, or on Escape
+  useEffect(() => setMenuOpen(false), [pathname]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+
+  const links = [
+    ...KIND_ORDER.map((k) => ({
+      to: KINDS[k].listPath,
+      label: KINDS[k].plural,
+      active: (isActive: boolean) => isActive || pathname.startsWith(`/${KINDS[k].segment}/`),
+      end: true,
+    })),
+    { to: '/Just_Fractals', label: 'Fractals', active: (isActive: boolean) => isActive, end: false },
+    { to: '/admin', label: 'Admin', active: (isActive: boolean) => isActive, end: false },
+  ];
 
   return (
     <nav ref={navRef} className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 sm:px-6 py-1 glass border-b border-white/5">
-      <div className="flex items-center gap-3 sm:gap-6 overflow-x-auto">
-        <NavLink
-          to="/"
-          end
-          aria-label="Sonicwomb home"
-          className={({ isActive }) => `font-black whitespace-nowrap colour-cycle transition-colors text-sm sm:text-base ${isActive ? 'text-cyan-400' : 'text-cyan-400/70 hover:text-cyan-400'}`}
-        >
-          <span className="sm:hidden">SW</span>
-          <span className="hidden sm:inline">Sonicwomb</span>
-        </NavLink>
-        {KIND_ORDER.map((k) => (
+      <NavLink
+        to="/"
+        end
+        aria-label="Sonicwomb home"
+        className={({ isActive }) => `font-black whitespace-nowrap colour-cycle transition-colors text-base py-1 ${isActive ? 'text-cyan-400' : 'text-cyan-400/70 hover:text-cyan-400'}`}
+      >
+        Sonicwomb
+      </NavLink>
+
+      {/* Desktop and tablet: links in a row */}
+      <div className="hidden md:flex items-center gap-6">
+        {links.map((l) => (
           <NavLink
-            key={k}
-            to={KINDS[k].listPath}
-            end
-            className={({ isActive }) => linkClass({ isActive: isActive || pathname.startsWith(`/${KINDS[k].segment}/`) })}
+            key={l.to}
+            to={l.to}
+            end={l.end}
+            className={({ isActive }) => `text-sm whitespace-nowrap transition-colors ${l.active(isActive) ? 'text-cyan-400' : 'text-gray-400 hover:text-white'}`}
           >
-            {KINDS[k].plural}
+            {l.label}
           </NavLink>
         ))}
-        <NavLink to="/Just_Fractals" className={linkClass}>
-          Fractals
-        </NavLink>
-        <NavLink to="/admin" className={linkClass}>
-          Admin
-        </NavLink>
       </div>
+
+      {/* Phones: menu button with a drop-down list */}
+      <button
+        type="button"
+        onClick={() => setMenuOpen((o) => !o)}
+        aria-expanded={menuOpen}
+        aria-controls="phone-menu"
+        aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+        className="md:hidden text-gray-300 hover:text-white p-1.5 -mr-1.5"
+      >
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+          {menuOpen ? (
+            <path d="M6 6l12 12M18 6L6 18" />
+          ) : (
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          )}
+        </svg>
+      </button>
+      {menuOpen && (
+        <div id="phone-menu" className="md:hidden absolute top-full left-0 right-0 bg-black/95 backdrop-blur border-b border-white/10 flex flex-col py-2 shadow-[0_12px_24px_rgba(0,0,0,0.6)]">
+          {links.map((l) => (
+            <NavLink
+              key={l.to}
+              to={l.to}
+              end={l.end}
+              className={({ isActive }) => `px-5 py-3 text-lg transition-colors ${l.active(isActive) ? 'text-cyan-400' : 'text-gray-200 hover:text-white hover:bg-white/5'}`}
+            >
+              {l.label}
+            </NavLink>
+          ))}
+        </div>
+      )}
     </nav>
   );
 }
