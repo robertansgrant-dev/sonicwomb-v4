@@ -245,8 +245,16 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
 
   return (
     <div
-      className={`glass fixed left-0 right-0 z-50 flex items-center px-3 gap-3 ${PLAYER_AT_TOP ? '' : 'bottom-0'}`}
-      style={{ height: PLAYER_HEIGHT, position: 'fixed', top: PLAYER_AT_TOP ? 'var(--nav-h, 53px)' : undefined }}
+      className={`fixed left-0 right-0 z-50 flex items-center px-3 gap-3 border-y border-white/5 ${PLAYER_AT_TOP ? '' : 'bottom-0'}`}
+      style={{
+        height: PLAYER_HEIGHT,
+        position: 'fixed',
+        top: PLAYER_AT_TOP ? 'var(--nav-h, 53px)' : undefined,
+        // Light tint and only a slight blur so the SONICWOMB banner behind stays clear
+        background: 'rgba(10, 10, 10, 0.3)',
+        backdropFilter: 'blur(2px)',
+        WebkitBackdropFilter: 'blur(2px)',
+      }}
     >
       {/* Womb image — centred against the full panel height */}
       {wombSrc && (
