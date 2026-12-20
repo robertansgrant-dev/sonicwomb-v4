@@ -188,35 +188,16 @@ Task briefs are written by Zoocode (local LLM in LM Studio) into the `## Current
 ## Current task
 
 Status: done (2026-12-20, localhost only — not pushed)
-Requested by: Robbie (prompt written by Zoo)
+Requested by: Robbie (prompt written by Zoo, saved as `plans/claude-prompt-tracklist.md`)
 
 ### Goal
-Use `cropped-womb.png` as the browser tab favicon (replace the current SVG favicon).
-
-### Context
-- The image `client/public/cropped-womb.png` already exists and is served at `/cropped-womb.png`.
-- The current favicon is declared in `client/index.html` (line 6):
-  `<link rel="icon" type="image/svg+xml" href="/favicon.svg" />`
-
-### Changes
-1. In `client/index.html`, replace the existing `<link rel="icon" ...>` line with:
-   `<link rel="icon" type="image/png" href="/cropped-womb.png" />`
-2. Add an Apple touch icon for iOS (right after the icon line):
-   `<link rel="apple-touch-icon" href="/cropped-womb.png" />`
-3. Do NOT delete `client/public/favicon.svg` — leave it in case anything else references it.
-
-### Constraints
-- Only modify `client/index.html`.
-- Do not change the og:image, twitter card, or any other meta tags.
-- Do not rename or move the PNG file.
-
-### Done when
-- `client/index.html` references `/cropped-womb.png` as the icon (with correct `image/png` type) and includes the apple-touch-icon link.
-- `npm run build` succeeds.
-- Browser tab shows the cropped-womb image (hard refresh / private window to bypass favicon cache).
+Replace the free-text tracklist box with structured Artist | Track rows, and let visitors open the tracklist on a mix card.
 
 ### Result (Claude)
-- Verified: `favicon.svg` was referenced only by that one line in `client/index.html`.
-- `client/index.html` now has `<link rel="icon" type="image/png" href="/cropped-womb.png" />` and `<link rel="apple-touch-icon" href="/cropped-womb.png" />`. No other files or meta tags changed; `favicon.svg` kept.
-- `npm run build` passes; localhost serves `/cropped-womb.png` as `image/png`.
-- Note for Robbie: the image is 346×322 (not square) and mostly dark, so at 16px tab size it will look like a small dark square with faint detail; iPhones may also pad it. A square, high-contrast crop would read better as an icon.
+- New `tracklist_items` table (`server/db/database.js`); helpers + one-time legacy conversion in `server/db/tracklist.js` (guarded by settings key `tracklist_items_migrated`). Old `tracklist` text column kept and no longer overwritten by edits.
+- `GET /api/mixes` adds `tracklist_items` to every item (one query); new `PUT /api/mixes/:id/tracklist` (auth, max 200 rows, every row needs a title); upload accepts `tracklist_items` too; deleting a mix removes its rows (FK cascade, tested).
+- Admin: shared `TracklistEditor` row editor (artist, title, ↑ ↓ ×, + Add track, "Paste a list") in both the upload form and the edit window (brief only named the edit window).
+- Mix cards: collapsed "Tracklist (n) ▾" that expands to a numbered list; tapping it doesn't start playback.
+- Deviation from brief: the only real tracklist (mix 10) was number / artist / title on separate lines, not `01. Artist - Track`, so the parser handles both layouts (client + server copies). Track 7 came through as title "The Clock" with no artist (its artist line was a timestamp, 8:58).
+- `server/routes/mixes.test.js` is a 9-line stub with no test runner installed (no jest/supertest), so not extended; routes tested with scripted requests on localhost instead. `npm run build` passes.
+- Also fixed: admin page was ~80px wider than a phone screen (kind tabs row didn't wrap); edit window width on phones; tracklist rows stack artist above title on phones.

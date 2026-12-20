@@ -225,7 +225,7 @@ export default function Admin() {
           </div>
 
           <section>
-            <div className="flex gap-2 mb-4" role="tablist">
+            <div className="flex flex-wrap gap-2 mb-4" role="tablist">
               {KIND_ORDER.map((k) => {
                 const count = mixes.filter((m) => kindOf(m) === k).length;
                 return (

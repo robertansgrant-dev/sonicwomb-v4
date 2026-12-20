@@ -7,6 +7,7 @@ const db = require('../db/database');
 const auth = require('../middleware/auth');
 const { saveAudioInfo } = require('../db/audioInfo');
 const { parseBpm, parseYouTubeId } = require('../db/fields');
+const { validateItems, replaceTracklist, getTracklist } = require('../db/tracklist');
 
 const UPLOADS_DIR = process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'uploads') : path.join(__dirname, '..', 'uploads');
 if (!fs.existsSync(UPLOADS_DIR)) {
@@ -56,6 +57,19 @@ router.post('/', auth, upload.single('file'), (req, res) => {
   if (!title || !title.trim()) return reject('Title is required');
   if (!date || !date.trim()) return reject('Date is required');
 
+  // Structured tracklist rows arrive as a JSON string in the multipart form
+  let trackItems = [];
+  if (req.body.tracklist_items) {
+    let parsed;
+    try {
+      parsed = JSON.parse(req.body.tracklist_items);
+    } catch {
+      return reject('Tracklist could not be read');
+    }
+    trackItems = validateItems(parsed);
+    if (typeof trackItems === 'string') return reject(trackItems);
+  }
+
   try {
     // Push existing mixes (or tracks) down to make room at the top
     db.prepare('UPDATE mixes SET sort_order = sort_order + 1 WHERE kind = ?').run(kind);
@@ -81,8 +95,10 @@ router.post('/', auth, upload.single('file'), (req, res) => {
       youtubeId || null
     );
     if (req.file) saveAudioInfo(result.lastInsertRowid, req.file.path);
+    if (trackItems.length) replaceTracklist(Number(result.lastInsertRowid), trackItems);
 
     const mix = db.prepare('SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured, youtube_id FROM mixes WHERE id = ?').get(result.lastInsertRowid);
+    mix.tracklist_items = getTracklist(mix.id);
     res.status(201).json(mix);
   } catch (err) {
     console.error('Error saving mix:', err);
@@ -112,6 +128,7 @@ router.patch('/:id/file', auth, upload.single('file'), (req, res) => {
     const updated = db.prepare(
       'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured, youtube_id FROM mixes WHERE id = ?'
     ).get(id);
+    updated.tracklist_items = getTracklist(id);
 
     res.json(updated);
   } catch (err) {

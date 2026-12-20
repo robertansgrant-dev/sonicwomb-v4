@@ -73,6 +73,18 @@ for (const [name, type] of [['sample_rate', 'INTEGER'], ['bitrate', 'INTEGER'], 
 // Editable site content (home page intro, photo filename)
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 
+// Structured tracklists: one row per track (see db/tracklist.js). The old `tracklist` text column is kept.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS tracklist_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mix_id INTEGER NOT NULL REFERENCES mixes(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    artist TEXT,
+    title TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_tracklist_mix ON tracklist_items(mix_id, position);
+`);
+
 // Traffic counter: one row per page load. `visitor` is a hash that changes daily (no IPs stored).
 db.exec(`
   CREATE TABLE IF NOT EXISTS visits (

@@ -1,5 +1,8 @@
 import { useState, useCallback, useRef } from 'react';
-import { updateMix, replaceFile } from '../utils/api';
+import { updateMix, replaceFile, saveTracklist } from '../utils/api';
+import { parseTracklist, cleanRows } from '../utils/tracklist';
+import type { TrackRow } from '../utils/tracklist';
+import TracklistEditor from './TracklistEditor';
 import type { Mix } from '../types';
 import { KINDS, kindOf } from '../types';
 import GenreSelect from './GenreSelect';
@@ -31,7 +34,12 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
   const [date, setDate] = useState(toDisplay(mix.date));
   const [event, setEvent] = useState(mix.event ?? '');
   const [genre, setGenre] = useState(mix.genre ?? '');
-  const [tracklist, setTracklist] = useState(mix.tracklist ?? '');
+  // Saved rows, or the old free-text tracklist parsed into rows
+  const [tracks, setTracks] = useState<TrackRow[]>(() =>
+    mix.tracklist_items?.length
+      ? mix.tracklist_items.map((t) => ({ artist: t.artist ?? '', title: t.title }))
+      : parseTracklist(mix.tracklist ?? '')
+  );
   const [bpm, setBpm] = useState(mix.bpm != null ? String(mix.bpm) : '');
   const [musicalKey, setMusicalKey] = useState(mix.musical_key ?? '');
   const [label, setLabel] = useState(mix.label ?? '');
@@ -85,6 +93,9 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
       if (!title.trim()) return setError('Title is required.');
       if (!date.trim()) return setError('Date is required.');
       if (!/^\d{2}\/\d{2}\/\d{4}$/.test(date.trim())) return setError('Date must be DD/MM/YYYY.');
+      if (kind === 'mix' && tracks.some((t) => t.artist.trim() && !t.title.trim())) {
+        return setError('Every track with an artist needs a title.');
+      }
 
       setError(null);
       setSaving(true);
@@ -94,12 +105,12 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
           date: toIso(date.trim()),
           event: event.trim() || undefined,
           genre: genre || undefined,
-          tracklist: tracklist.trim() || undefined,
           bpm: bpm ? Number(bpm) : undefined,
           musical_key: musicalKey.trim() || undefined,
           label: label.trim() || undefined,
           youtube: youtube.trim(),
         });
+        if (kind === 'mix') updated.tracklist_items = await saveTracklist(mix.id, cleanRows(tracks));
         onSaved(updated);
         onClose();
       } catch (err) {
@@ -108,7 +119,7 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
         setSaving(false);
       }
     },
-    [mix.id, title, date, event, genre, tracklist, bpm, musicalKey, label, youtube, onSaved, onClose]
+    [mix.id, kind, title, date, event, genre, tracks, bpm, musicalKey, label, youtube, onSaved, onClose]
   );
 
   return (
@@ -119,7 +130,7 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
     >
       <form
         onSubmit={handleSubmit}
-        className="glass rounded-xl p-6 flex flex-col gap-4 w-full max-w-lg"
+        className="glass rounded-xl p-6 flex flex-col gap-4 w-full min-w-0 max-w-lg max-h-[calc(100vh-2rem)] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -212,17 +223,7 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
           <GenreSelect value={genre} onChange={setGenre} disabled={saving} extraGenres={extraGenres} />
         </div>
 
-        {kind === 'mix' && <div className="flex flex-col gap-1">
-          <label className="text-xs text-gray-400 uppercase tracking-wider">Tracklist</label>
-          <textarea
-            value={tracklist}
-            onChange={(e) => setTracklist(e.target.value)}
-            rows={4}
-            placeholder="01. Artist - Track&#10;02. Artist - Track…"
-            disabled={saving}
-            className="input-field resize-none"
-          />
-        </div>}
+        {kind === 'mix' && <TracklistEditor rows={tracks} onChange={setTracks} disabled={saving} />}
 
         <div className="flex flex-col gap-1">
           <label className="text-xs text-gray-400 uppercase tracking-wider">YouTube Link</label>
@@ -239,7 +240,7 @@ export default function EditMixModal({ mix, onSaved, onClose, extraGenres }: Pro
         {/* Replace audio file (not for videos) */}
         {kind !== 'video' && <div className="flex flex-col gap-2 border-t border-white/10 pt-4">
           <label className="text-xs text-gray-400 uppercase tracking-wider">Replace Audio File</label>
-          <p className="text-xs text-gray-500">Current: {mix.filename}</p>
+          <p className="text-xs text-gray-500 break-all">Current: {mix.filename}</p>
           <input
             ref={fileInputRef}
             type="file"

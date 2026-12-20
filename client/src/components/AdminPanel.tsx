@@ -3,6 +3,9 @@ import { uploadMix } from '../utils/api';
 import type { Mix, MixKind } from '../types';
 import { KINDS, KIND_ORDER } from '../types';
 import GenreSelect from './GenreSelect';
+import TracklistEditor from './TracklistEditor';
+import { cleanRows } from '../utils/tracklist';
+import type { TrackRow } from '../utils/tracklist';
 
 function toIso(ddmmyyyy: string): string {
   const [d, m, y] = ddmmyyyy.split('/');
@@ -35,7 +38,7 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
   const [date, setDate] = useState('');
   const [event, setEvent] = useState('');
   const [genre, setGenre] = useState('');
-  const [tracklist, setTracklist] = useState('');
+  const [tracks, setTracks] = useState<TrackRow[]>([]);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -76,6 +79,9 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
       if (!title.trim()) return setError('Title is required.');
       if (!date.trim()) return setError('Date is required.');
       if (!/^\d{2}\/\d{2}\/\d{4}$/.test(date.trim())) return setError('Date must be DD/MM/YYYY.');
+      if (kind === 'mix' && tracks.some((t) => t.artist.trim() && !t.title.trim())) {
+        return setError('Every track with an artist needs a title.');
+      }
 
       setError(null);
       setSuccess(false);
@@ -89,7 +95,7 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
       fd.append('kind', kind);
       if (genre) fd.append('genre', genre);
       if (kind !== 'track' && event.trim()) fd.append('event', event.trim());
-      if (kind === 'mix' && tracklist.trim()) fd.append('tracklist', tracklist.trim());
+      if (kind === 'mix' && cleanRows(tracks).length) fd.append('tracklist_items', JSON.stringify(cleanRows(tracks)));
       if (kind === 'track') {
         if (bpm.trim()) fd.append('bpm', bpm.trim());
         if (musicalKey.trim()) fd.append('musical_key', musicalKey.trim());
@@ -105,7 +111,7 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
         setDate('');
         setEvent('');
         setGenre('');
-        setTracklist('');
+        setTracks([]);
         setBpm('');
         setMusicalKey('');
         setLabel('');
@@ -119,7 +125,7 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
         setProgress(null);
       }
     },
-    [file, fileDuration, title, date, event, genre, tracklist, kind, bpm, musicalKey, label, onUploaded]
+    [file, fileDuration, title, date, event, genre, tracks, kind, bpm, musicalKey, label, onUploaded]
   );
 
   const uploading = progress !== null;
@@ -269,17 +275,7 @@ export default function AdminPanel({ kind, onKindChange, onUploaded, extraGenres
       </div>
 
       {/* Tracklist (mixes) */}
-      {kind === 'mix' && <div className="flex flex-col gap-1">
-        <label className="text-xs text-gray-400 uppercase tracking-wider">Tracklist</label>
-        <textarea
-          value={tracklist}
-          onChange={(e) => setTracklist(e.target.value)}
-          rows={4}
-          placeholder="01. Artist - Track&#10;02. Artist - Track…"
-          disabled={uploading}
-          className="input-field resize-none"
-        />
-      </div>}
+      {kind === 'mix' && <TracklistEditor rows={tracks} onChange={setTracks} disabled={uploading} />}
 
       {/* Progress */}
       {uploading && (

@@ -43,6 +43,8 @@ function formatTotalTime(seconds: number): string {
 
 export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onToggleOnline, onToggleFeatured, isAdmin, liveSeconds = 0, highlighted, showKind }: Props) {
   const [copied, setCopied] = useState(false);
+  const [showTracks, setShowTracks] = useState(false);
+  const tracks = mix.tracklist_items ?? [];
   const offline = mix.online === 0;
   // Visitors can't play offline mixes; the admin can still preview them
   const playable = isAdmin || !offline;
@@ -155,6 +157,34 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
             </span>
           )}
         </div>
+
+        {/* Tracklist: collapsed by default; clicks here don't start playback */}
+        {tracks.length > 0 && (
+          <div onClick={(e) => e.stopPropagation()} className="cursor-default">
+            <button
+              type="button"
+              onClick={() => setShowTracks((v) => !v)}
+              aria-expanded={showTracks}
+              className="text-xs text-gray-400 hover:text-cyan-400 transition-colors"
+            >
+              Tracklist ({tracks.length}) <span aria-hidden="true">{showTracks ? '▴' : '▾'}</span>
+            </button>
+            {showTracks && (
+              <ol className="mt-2 flex flex-col gap-0.5 text-xs text-gray-300 max-h-80 overflow-y-auto pr-1">
+                {tracks.map((t, i) => (
+                  <li key={t.id ?? i} className="flex gap-2">
+                    <span className="w-5 shrink-0 text-right text-gray-500">{i + 1}</span>
+                    <span>
+                      {t.artist && <span className="text-white">{t.artist}</span>}
+                      {t.artist && <span className="text-gray-500"> — </span>}
+                      {t.title}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        )}
 
         {/* File info (admin only) */}
         {isAdmin && (

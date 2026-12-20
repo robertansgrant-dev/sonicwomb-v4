@@ -5,6 +5,7 @@ const fs = require('fs');
 const db = require('../db/database');
 const auth = require('../middleware/auth');
 const { parseBpm, parseYouTubeId } = require('../db/fields');
+const { validateItems, replaceTracklist, getTracklist, allTracklists } = require('../db/tracklist');
 
 // GET /api/mixes
 router.get('/', (req, res) => {
@@ -12,6 +13,8 @@ router.get('/', (req, res) => {
     const mixes = db.prepare(
       'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured, youtube_id FROM mixes ORDER BY COALESCE(sort_order, 9999) ASC'
     ).all();
+    const tracklists = allTracklists();
+    for (const mix of mixes) mix.tracklist_items = tracklists.get(mix.id) ?? [];
     res.json(mixes);
   } catch (err) {
     console.error('Error fetching mixes:', err);
@@ -118,6 +121,21 @@ router.patch('/:id/duration', (req, res) => {
   }
 });
 
+// PUT /api/mixes/:id/tracklist — replace the whole tracklist (admin). Body: { items: [{ artist, title }] }
+router.put('/:id/tracklist', auth, (req, res) => {
+  const { id } = req.params;
+  const items = validateItems(req.body?.items);
+  if (typeof items === 'string') return res.status(400).json({ error: items });
+  try {
+    if (!db.prepare('SELECT id FROM mixes WHERE id = ?').get(id)) return res.status(404).json({ error: 'Mix not found' });
+    replaceTracklist(Number(id), items);
+    res.json({ tracklist_items: getTracklist(id) });
+  } catch (err) {
+    console.error('Error saving tracklist:', err);
+    res.status(500).json({ error: 'Failed to save tracklist' });
+  }
+});
+
 // PATCH /api/mixes/:id — update metadata
 router.patch('/:id', auth, (req, res) => {
   const { id } = req.params;
@@ -140,7 +158,7 @@ router.patch('/:id', auth, (req, res) => {
     }
 
     db.prepare(
-      'UPDATE mixes SET title = ?, date = ?, event = ?, genre = ?, tracklist = ?, bpm = ?, musical_key = ?, label = ?, youtube_id = ? WHERE id = ?'
+      'UPDATE mixes SET title = ?, date = ?, event = ?, genre = ?, tracklist = COALESCE(?, tracklist), bpm = ?, musical_key = ?, label = ?, youtube_id = ? WHERE id = ?'
     ).run(
       title.trim(),
       date.trim(),
@@ -157,6 +175,7 @@ router.patch('/:id', auth, (req, res) => {
     const updated = db.prepare(
       'SELECT id, title, date, event, genre, tracklist, duration, filename, uploadDate, play_count, filesize, total_seconds_played, sample_rate, bitrate, vbr, channels, bit_depth, online, kind, bpm, musical_key, label, featured, youtube_id FROM mixes WHERE id = ?'
     ).get(id);
+    updated.tracklist_items = getTracklist(id);
 
     res.json(updated);
   } catch (err) {

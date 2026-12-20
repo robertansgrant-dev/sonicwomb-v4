@@ -1,10 +1,18 @@
+export interface TracklistItem {
+  id?: number;
+  position: number;
+  artist: string | null;
+  title: string;
+}
+
 export interface Mix {
   id: number;
   title: string;
   date: string;
   event: string | null;
   genre: string | null;
-  tracklist: string | null;
+  tracklist: string | null; // legacy free text; kept for old data
+  tracklist_items?: TracklistItem[];
   duration: number | null;
   filename: string;
   filesize: number | null;

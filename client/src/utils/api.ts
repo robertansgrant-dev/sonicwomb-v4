@@ -1,4 +1,4 @@
-import type { Mix } from '../types';
+import type { Mix, TracklistItem } from '../types';
 
 const BASE = import.meta.env.VITE_API_BASE ?? '/api';
 
@@ -93,6 +93,20 @@ export async function updateMix(
     throw new Error((err as { error?: string }).error || 'Update failed');
   }
   return res.json();
+}
+
+// Replaces a mix's whole tracklist; returns the saved rows
+export async function saveTracklist(id: number, items: { artist: string | null; title: string }[]): Promise<TracklistItem[]> {
+  const res = await fetch(`${BASE}/mixes/${id}/tracklist`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ items }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { error?: string }).error || 'Saving the tracklist failed');
+  }
+  return ((await res.json()) as { tracklist_items: TracklistItem[] }).tracklist_items;
 }
 
 export async function deleteMix(id: number): Promise<void> {
