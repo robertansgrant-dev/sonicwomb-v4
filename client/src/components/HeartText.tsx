@@ -86,9 +86,10 @@ interface Props {
   paragraphs: string[];
   shape?: TextShape;
   bandWidth?: number; // band only: target width in px (e.g. to match an image above it)
+  bandRows?: number; // band only: scale the text to the largest size that fits this many rows
 }
 
-export default function HeartText({ paragraphs, shape = 'heart', bandWidth }: Props) {
+export default function HeartText({ paragraphs, shape = 'heart', bandWidth, bandRows }: Props) {
   const [viewport, setViewport] = useState(() => window.innerWidth);
   const [fontsReady, setFontsReady] = useState(false);
   const [result, setResult] = useState<{ size: number; width: number; segments: Segment[] } | null>(null);
@@ -111,6 +112,22 @@ export default function HeartText({ paragraphs, shape = 'heart', bandWidth }: Pr
     // A band has no height limit: it takes as many rows as the text needs at that width
     const solve = (w: number) =>
       layout(shape, words, size, w, shape === 'band' ? 100000 : Math.round(w * ASPECT[shape]), measure);
+    if (shape === 'band' && bandRows) {
+      // Largest text size that keeps the intro within `bandRows` lines at the band width
+      const rowsAt = (s: number) => {
+        size = s;
+        ctx.font = FONT(s);
+        return solve(maxWidth).segments.length;
+      };
+      let lo = 8;
+      let hi = 60;
+      while (hi - lo > 0.25) {
+        const mid = (lo + hi) / 2;
+        if (rowsAt(mid) <= bandRows) lo = mid;
+        else hi = mid;
+      }
+      rowsAt(lo);
+    }
     // Very long intros on narrow screens: shrink the text until it fits the widest heart allowed
     while (size > 9 && !solve(maxWidth).fits) {
       size -= 0.5;
@@ -155,7 +172,7 @@ export default function HeartText({ paragraphs, shape = 'heart', bandWidth }: Pr
       }
     }
     setResult({ size, width: w, segments: solve(w).segments });
-  }, [paragraphs, shape, bandWidth, viewport, fontsReady]);
+  }, [paragraphs, shape, bandWidth, bandRows, viewport, fontsReady]);
 
   const width = result?.width ?? Math.min(shape === 'band' ? bandWidth ?? BAND_MAX_WIDTH : MAX_WIDTH, viewport - 24);
   const lastRow = result?.segments[result.segments.length - 1];

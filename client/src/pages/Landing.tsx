@@ -161,6 +161,7 @@ export default function Landing({ currentMix, onPlay }: Props) {
             <HeartText
               shape="band"
               bandWidth={letteringWidth}
+              bandRows={typeof window !== 'undefined' && window.innerWidth >= 768 ? 2 : undefined}
               paragraphs={site.intro_text
                 .split(/\n\s*\n/)
                 .map((para) => para.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim())
