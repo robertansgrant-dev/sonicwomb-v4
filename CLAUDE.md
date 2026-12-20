@@ -176,3 +176,47 @@ C:\Users\Robbie\.fly\bin\flyctl.exe secrets list --app sonicwomb-api
 - **Tech stack**: React 18 + TypeScript + Vite + Tailwind CSS (client), Node.js + Express + better-sqlite3 (server)
 - **Hosting**: Vercel (frontend) + Fly.io (backend + persistent volume)
 - **Migrated from**: SonicwombV2
+
+## Zoocode protocol
+
+Task briefs are written by Zoocode (local LLM in LM Studio) into the `## Current task` section below, using the template in `docs/zoocode-prompt.md`. Claude Code:
+- treats a brief with `Status: ready` as a request from Robbie;
+- checks it against the real code and asks Robbie if anything is unclear or wrong;
+- builds and tests on localhost, and deploys only when Robbie says "push";
+- updates the `Status:` line (`in progress` → `done` with a short summary, or `blocked` with the reason).
+
+## Current task
+
+Status: done (2026-12-20, localhost only — not pushed)
+Requested by: Robbie (prompt written by Zoo)
+
+### Goal
+Use `cropped-womb.png` as the browser tab favicon (replace the current SVG favicon).
+
+### Context
+- The image `client/public/cropped-womb.png` already exists and is served at `/cropped-womb.png`.
+- The current favicon is declared in `client/index.html` (line 6):
+  `<link rel="icon" type="image/svg+xml" href="/favicon.svg" />`
+
+### Changes
+1. In `client/index.html`, replace the existing `<link rel="icon" ...>` line with:
+   `<link rel="icon" type="image/png" href="/cropped-womb.png" />`
+2. Add an Apple touch icon for iOS (right after the icon line):
+   `<link rel="apple-touch-icon" href="/cropped-womb.png" />`
+3. Do NOT delete `client/public/favicon.svg` — leave it in case anything else references it.
+
+### Constraints
+- Only modify `client/index.html`.
+- Do not change the og:image, twitter card, or any other meta tags.
+- Do not rename or move the PNG file.
+
+### Done when
+- `client/index.html` references `/cropped-womb.png` as the icon (with correct `image/png` type) and includes the apple-touch-icon link.
+- `npm run build` succeeds.
+- Browser tab shows the cropped-womb image (hard refresh / private window to bypass favicon cache).
+
+### Result (Claude)
+- Verified: `favicon.svg` was referenced only by that one line in `client/index.html`.
+- `client/index.html` now has `<link rel="icon" type="image/png" href="/cropped-womb.png" />` and `<link rel="apple-touch-icon" href="/cropped-womb.png" />`. No other files or meta tags changed; `favicon.svg` kept.
+- `npm run build` passes; localhost serves `/cropped-womb.png` as `image/png`.
+- Note for Robbie: the image is 346×322 (not square) and mostly dark, so at 16px tab size it will look like a small dark square with faint detail; iPhones may also pad it. A square, high-contrast crop would read better as an icon.
