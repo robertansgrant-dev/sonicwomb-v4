@@ -11,7 +11,7 @@ const LINE_HEIGHT = 1.28;
 const FONT = (size: number) => `700 ${size}px Arimo, Helvetica, Arial, sans-serif`;
 
 // Words wrapped in **double asterisks** are shown one size bigger
-const LEAD_SCALE = 1.2;
+const LEAD_SCALE = 1.1;
 const LEAD = '\u0001'; // internal prefix marking a bigger word (a control character never typed)
 
 function parseWords(text: string): string[] {
