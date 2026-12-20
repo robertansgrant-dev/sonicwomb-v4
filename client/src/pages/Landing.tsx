@@ -147,7 +147,7 @@ export default function Landing({ currentMix, onPlay }: Props) {
 
         {/* Introduction, at the foot of the page in smaller text (shadowed to read over the fractals) */}
         {site && (
-          <section ref={introRef} className="readable flex flex-col items-center gap-4 text-center text-sm">
+          <section ref={introRef} className="readable flex flex-col items-center gap-4 text-center text-sm opacity-50">
             {site.intro_photo && (
               <img
                 src={siteMediaUrl(site.intro_photo)}
