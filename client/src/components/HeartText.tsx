@@ -10,6 +10,26 @@ const fontSizeFor = (viewport: number) => (viewport < 640 ? 15 : 17);
 const LINE_HEIGHT = 1.28;
 const FONT = (size: number) => `700 ${size}px Arimo, Helvetica, Arial, sans-serif`;
 
+// Words wrapped in **double asterisks** are shown one size bigger
+const LEAD_SCALE = 1.2;
+const LEAD = '\u0001'; // internal prefix marking a bigger word (a control character never typed)
+
+function parseWords(text: string): string[] {
+  const out: string[] = [];
+  let lead = false;
+  for (let token of text.split(/\s+/).filter(Boolean)) {
+    if (token.startsWith('**')) {
+      lead = true;
+      token = token.slice(2);
+    }
+    const closes = token.endsWith('**');
+    if (closes) token = token.slice(0, -2);
+    if (token) out.push(lead ? LEAD + token : token);
+    if (closes) lead = false;
+  }
+  return out;
+}
+
 // Classic heart: x = 16 sin³t, y = 13 cos t − k(5 cos 2t + 2 cos 3t + cos 4t).
 // LOBE_DEPTH (k) sets how pronounced the top bumps are: 1 = classic deep dip, lower = gentler.
 const LOBE_DEPTH = 0.6;
@@ -102,13 +122,19 @@ export default function HeartText({ paragraphs, shape = 'heart', bandWidth, band
   }, []);
 
   useLayoutEffect(() => {
-    const words = paragraphs.join(' ♥ ').split(/\s+/).filter(Boolean);
+    const words = parseWords(paragraphs.join(' ♥ '));
     const ctx = document.createElement('canvas').getContext('2d');
     if (!ctx || !words.length) return;
     let size = fontSizeFor(viewport);
     const maxWidth = Math.min(shape === 'band' ? bandWidth ?? BAND_MAX_WIDTH : MAX_WIDTH, viewport - 24);
     ctx.font = FONT(size);
-    const measure = (s: string) => ctx.measureText(s).width;
+    const measure = (s: string) => {
+      if (!s.startsWith(LEAD)) return ctx.measureText(s).width;
+      ctx.font = FONT(size * LEAD_SCALE);
+      const w = ctx.measureText(s.slice(1)).width;
+      ctx.font = FONT(size);
+      return w;
+    };
     // A band has no height limit: it takes as many rows as the text needs at that width
     const solve = (w: number) =>
       layout(shape, words, size, w, shape === 'band' ? 100000 : Math.round(w * ASPECT[shape]), measure);
@@ -181,7 +207,7 @@ export default function HeartText({ paragraphs, shape = 'heart', bandWidth, band
       ? (lastRow ? lastRow.top + result!.size * LINE_HEIGHT : 0)
       : Math.round(width * ASPECT[shape]);
 
-  const text = paragraphs.join(' ');
+  const text = paragraphs.join(' ').replace(/\*\*/g, '');
   return (
     // A band can be wider than its column; without auto margins the flex parent centres the overflow
     <div className={shape === 'band' ? 'relative flex-shrink-0' : 'relative mx-auto'} style={{ width, height }}>
@@ -211,7 +237,12 @@ export default function HeartText({ paragraphs, shape = 'heart', bandWidth, band
               whiteSpace: 'normal',
             }}
           >
-            {seg.words.join(' ')}
+            {seg.words.map((w, j) => (
+              <span key={j}>
+                {j > 0 && ' '}
+                {w.startsWith(LEAD) ? <span style={{ fontSize: `${LEAD_SCALE}em` }}>{w.slice(1)}</span> : w}
+              </span>
+            ))}
           </div>
         );
       })}

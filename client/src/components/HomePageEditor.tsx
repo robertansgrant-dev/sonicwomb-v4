@@ -133,7 +133,7 @@ export default function HomePageEditor({ onUnauthorized }: Props) {
           disabled={busy}
           className="input-field resize-y"
         />
-        <p className="text-xs text-gray-500">Leave a blank line between paragraphs.</p>
+        <p className="text-xs text-gray-500">Leave a blank line between paragraphs. Wrap words in **double asterisks** to show them one size bigger.</p>
       </div>
 
       {message && <p className={`text-sm ${message.ok ? 'text-green-400' : 'text-red-400'}`}>{message.text}</p>}
