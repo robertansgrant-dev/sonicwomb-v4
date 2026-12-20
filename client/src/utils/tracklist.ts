@@ -10,7 +10,8 @@ export interface TrackRow {
 // A new block starts at a line beginning with the next expected track number; timestamps (8:58) are dropped.
 // Kept in step with server/db/tracklist.js.
 export function parseTracklist(text: string): TrackRow[] {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  // Tabs (cells copied from a table) count as line breaks
+  const lines = text.split(/\r?\n|\t/).map((l) => l.trim()).filter(Boolean);
   const blocks: string[][] = [];
   let current: string[] | null = null;
   for (const line of lines) {
@@ -29,7 +30,7 @@ export function parseTracklist(text: string): TrackRow[] {
     const parts = block.filter((p) => !/^\d{1,2}:\d{2}(:\d{2})?$/.test(p));
     if (!parts.length) continue;
     if (parts.length === 1) {
-      const dash = parts[0].indexOf(' - ');
+      const dash = parts[0].search(/ [-–—] /);
       if (dash > 0) rows.push({ artist: parts[0].slice(0, dash).trim(), title: parts[0].slice(dash + 3).trim() });
       else rows.push({ artist: '', title: parts[0] });
     } else {

@@ -8,7 +8,8 @@ const MAX_ITEMS = 200;
 // A new block starts at a line beginning with the next expected track number; timestamps (8:58) are dropped.
 // Kept in step with client/src/utils/tracklist.ts.
 function parseTracklist(text) {
-  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  // Tabs (cells copied from a table) count as line breaks
+  const lines = String(text || '').split(/\r?\n|\t/).map((l) => l.trim()).filter(Boolean);
   const blocks = [];
   let current = null;
   for (const line of lines) {
@@ -27,7 +28,7 @@ function parseTracklist(text) {
     const parts = block.filter((p) => !/^\d{1,2}:\d{2}(:\d{2})?$/.test(p));
     if (!parts.length) continue;
     if (parts.length === 1) {
-      const dash = parts[0].indexOf(' - ');
+      const dash = parts[0].search(/ [-–—] /);
       if (dash > 0) items.push({ artist: parts[0].slice(0, dash).trim(), title: parts[0].slice(dash + 3).trim() });
       else items.push({ artist: null, title: parts[0] });
     } else {

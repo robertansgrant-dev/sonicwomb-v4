@@ -201,3 +201,9 @@ Replace the free-text tracklist box with structured Artist | Track rows, and let
 - Deviation from brief: the only real tracklist (mix 10) was number / artist / title on separate lines, not `01. Artist - Track`, so the parser handles both layouts (client + server copies). Track 7 came through as title "The Clock" with no artist (its artist line was a timestamp, 8:58).
 - `server/routes/mixes.test.js` is a 9-line stub with no test runner installed (no jest/supertest), so not extended; routes tested with scripted requests on localhost instead. `npm run build` passes.
 - Also fixed: admin page was ~80px wider than a phone screen (kind tabs row didn't wrap); edit window width on phones; tracklist rows stack artist above title on phones.
+
+### Follow-up (2026-12-20, localhost only — not pushed): paste from Mixcloud
+- Robbie asked to paste a tracklist copied from the Mixcloud creator dashboard, keeping one-by-one entry. (`plans/claude-prompt-mixcloud-parser.md` was empty on disk.)
+- "Paste a list" is now "Paste from Mixcloud": previews what it found, then "Add N tracks" / "Add N to the end", or "Replace all" (asks first).
+- Pasting several lines into any Artist/Title box turns them into rows there; dropping copied text onto the tracklist adds rows.
+- Parser also accepts tab-separated cells (copied tables) and – / — as the artist/title separator.
