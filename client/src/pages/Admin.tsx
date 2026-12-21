@@ -171,7 +171,7 @@ export default function Admin() {
 
   return (
     <div className="min-h-screen text-white">
-      <div className="max-w-7xl mx-auto px-4 pt-20 pb-64" style={playerPadding(currentMix)}>
+      <div className="px-3 pt-20 pb-64" style={playerPadding(currentMix)}>
         <div className="flex items-center justify-between mb-8">
           <h1 className="text-3xl font-black text-cyan-400">Admin Panel</h1>
           <div className="flex items-center gap-2">

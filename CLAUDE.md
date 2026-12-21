@@ -187,6 +187,49 @@ Task briefs are written by Zoocode (local LLM in LM Studio) into the `## Current
 
 ## Current task
 
+Status: done (2026-12-21, pushed — local tool, nothing deployed)
+Requested by: Robbie (prompt written by Zoo, saved as `plans/claude-prompt-track-identifier.md`)
+
+### Goal
+Build a local-only Python tool `tools/identify.py` that takes a DJ mix MP3, identifies the tracks with Pyzam (free, Shazam-backed), and outputs a plain-text tracklist Robbie can paste straight into the admin panel's tracklist paste box.
+
+### Requirements
+1. **Deliverables:** `tools/identify.py` (single file) and `tools/README.md` (setup + usage notes).
+2. **Behaviour:**
+   - CLI arg = path to audio file (mp3/m4a/wav/flac/ogg — anything ffmpeg reads); prompt if none given.
+   - Run Pyzam in mixtape mode against the file.
+   - Parse Pyzam's CSV output and reformat to the paste-box format: `01. Artist - Track`, one per line.
+   - Deduplicate consecutive identical tracks (same track recognised across multiple sample windows).
+   - Unrecognised segments → blank artist row (e.g. `07. Unknown`), never silently dropped.
+   - Write result to `<inputfilename>_tracklist.txt` next to the input file (UTF-8) and print to stdout.
+   - Clear error messages for missing ffmpeg (with install instructions) and missing pyzam (`pip install pyzam`).
+3. **Verify, don't guess:** after `pip install pyzam`, run it once on a short test audio file, inspect the actual CSV columns, then write the parsing code to match the installed version.
+4. **Output must paste cleanly** into the admin tracklist paste box — verify against `parseTracklist()` in `client/src/utils/tracklist.ts` (it accepts `01. Artist - Track` lines, tab-separated cells, and stacked number/artist/title blocks; timestamps like `8:58` are dropped).
+5. **Prerequisites to document:** Python 3.9+, ffmpeg on PATH (`winget install ffmpeg`), `pip install pyzam`.
+
+### Constraints
+- Do NOT modify anything in `client/` or `server/`; no changes to `package.json` or server config.
+- Windows-friendly paths and UTF-8 output. Single file, no package structure.
+- Ask Robbie before adding `tools/` to `.gitignore` (whether generated `*_tracklist.txt` files should be committed).
+
+### Result (Claude)
+- Built `tools/identify.py` + `tools/README.md` with **shazamio directly instead of Pyzam** (Robbie agreed): Pyzam pins numpy<=2.2.6, which won't install on Python 3.14, its mixtape mode reads the whole mix into RAM (~5 GB for 2 h), and its CSV has no rows for misses, so Unknown rows were impossible. ffmpeg cuts one 12 s clip every 30 s.
+- Installed on Robbie's PC: ffmpeg 9.1 (`winget`, Gyan.FFmpeg) and `shazamio`. `*_tracklist.txt` added to `.gitignore` (Robbie agreed).
+- Shazam rate limit measured at ~3 requests/min (not 20): script paces at 20 s and backs off when shazamio's hidden retries show up. 38-min Shiva Cafe mix: 77 samples in 26 min, 10 tracks.
+- Merging: repeats collapse; a single miss (blend) or misses inside one track are dropped; a one-sample match inside another track (mistaken match) is dropped; ≥2 consecutive misses → `NN. Unknown`.
+- Follow-up: Robbie found ffmpeg commands too complicated and chose a drag-and-drop shortcut over an admin button (live-server and localhost-only options were offered). `tools/make-shortcut.ps1` creates Desktop\Identify tracks.lnk → `python identify.py --pause`; accepts several mixes, copies the last tracklist to the clipboard (PowerShell Set-Clipboard, Unicode-safe), window stays open after finishing/errors, finds winget's ffmpeg if PATH is stale. Tested with a filename containing spaces, &, brackets and an apostrophe.
+- Output checked against the real `parseTracklist()` (Node): all rows parse; Unknown → empty artist, title "Unknown". Missing ffmpeg / shazamio messages tested.
+
+### Done when
+- `python tools/identify.py somefile.mp3` produces `somefile_tracklist.txt` with numbered `Artist - Track` lines.
+- Output pastes cleanly into the admin tracklist paste box.
+- Unrecognised segments appear as blank/Unknown rows.
+- Clear errors for missing ffmpeg / pyzam.
+
+---
+
+### Previous task (done 2026-12-20)
+
 Status: done (2026-12-20, localhost only — not pushed)
 Requested by: Robbie (prompt written by Zoo, saved as `plans/claude-prompt-tracklist.md`)
 
@@ -207,3 +250,24 @@ Replace the free-text tracklist box with structured Artist | Track rows, and let
 - "Paste a list" is now "Paste from Mixcloud": previews what it found, then "Add N tracks" / "Add N to the end", or "Replace all" (asks first).
 - Pasting several lines into any Artist/Title box turns them into rows there; dropping copied text onto the tracklist adds rows.
 - Parser also accepts tab-separated cells (copied tables) and – / — as the artist/title separator.
+
+---
+
+### Next task: single-column collapsible mix panels
+
+Status: done (2026-12-21, pushed — client only via Vercel)
+Requested by: Robbie (prompt written by Zoo, saved as `plans/claude-prompt-mix-panel-layout.md`; plan in `plans/mix-panel-layout.md`)
+
+#### Result (Claude)
+- `MixGrid.tsx`: always one column, `gap-3`, `max-w-3xl mx-auto`. `singleColumn` prop removed (its only use, in Landing, removed too).
+- `MixCard.tsx`: collapsed row = ▶ (round button) · title · date · plays (· listen time on sm+) · genre chip (sm+) · duration · ▾. Clicking the row or card opens details (meta, tracklist toggle, admin file info + quality, Share / Feature / Online / Edit / Delete). Clicks on buttons, inside the tracklist, or while selecting text don't toggle. Row toggle is a real `<button aria-expanded aria-controls>`.
+- Title and date line centred in the card (Robbie asked): row = [▶ side | title button | genre/duration/▾ side] with both sides `flex-1 basis-0`, so short titles sit exactly centred (long ones, and phones, within ~20px). The row toggle `<button>` is now just the title block; clicks elsewhere on the row toggle via the card.
+- Card body no longer plays; ▶ calls the same `onPlay`. While playing it shows ■ and pressing it closes the player, same as clicking a playing card did before.
+- A card opens when its mix starts playing (also when returning to the page mid-play; Robbie asked); it can still be closed by hand. Shared links (`/mix/:id`) open the highlighted card. Big background play symbol and hover-scale removed (looked wrong on wide rows).
+- Phones: titles wrap to 2 lines instead of truncating; genre moves into the opened card (it was cut to one letter in the row).
+- Then Robbie asked for the width of the SONICWOMB lettering: MixGrid is `mx-auto` with `maxWidth` = visible letters' width from `useLetteringWidth()` (new `client/src/utils/lettering.ts`; the bright-pixel scan and `containedBox` moved there from Landing, which now uses them). The banner is 774×108 drawn 193px tall, so the letters are at most ~1383px wide: on screens up to ~1400px the px-3 page edge is narrower and wins; wider screens get panels exactly S-to-B (tested at 1920: card 273–1647, letters 274–1648). Search/filter row still spans the page.
+- Width: Robbie asked for the panels to match the player strip, so no max width: MixGrid fills its page, and Library, Admin and Landing containers are now `px-3` (the player's padding) instead of `max-w-7xl`/`max-w-3xl mx-auto px-4`. Cards sit 14px from each edge on every screen size; the filter row and admin forms widen with them. Landing intro still centres on the logo (positioned from the lettering, not the container).
+- Tracklist: Robbie found the extra "Tracklist ▾" click silly, so the numbered list now shows as soon as a card opens (heading "Tracklist (n)", no toggle). Clicking a track doesn't close the card.
+- Filters (Robbie asked): search box now sits to the right of the genre box in `Library.tsx`. On phones search fills the rest of the row (`flex-1 min-w-0 sm:flex-none sm:w-48`), so the two stay on one line. Then the filter row got the same `mx-auto` + lettering `maxWidth` as MixGrid, so on wide screens the genre box lines up with the cards' left edge and the count with their right edge.
+- No localStorage persistence of open cards (optional; skipped to keep it simple).
+- Verified: `npm run build`; puppeteer at 1280×900 and 390×844 on /mixes, /, /admin, /mix/:id — one column, no sideways scroll, open/close by click, Enter, Space, tracklist inside card, ▶ plays audio without opening the card, Stop closes player, admin rows still draggable, Edit opens the edit window. Drag-reorder logic unchanged (not dragged in the test).

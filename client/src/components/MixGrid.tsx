@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Mix } from '../types';
 import MixCard from './MixCard';
+import { useLetteringWidth } from '../utils/lettering';
 
 interface Props {
   mixes: Mix[];
@@ -18,7 +19,6 @@ interface Props {
   highlightId?: number | null;
   emptyText?: string;
   showKind?: boolean; // label each card Mix / Field Recording / Track (for mixed lists)
-  singleColumn?: boolean; // stack cards in one column (home page)
 }
 
 export default function MixGrid({
@@ -37,10 +37,10 @@ export default function MixGrid({
   highlightId,
   emptyText = 'No mixes yet.',
   showKind,
-  singleColumn,
 }: Props) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
+  const letteringWidth = useLetteringWidth();
 
   if (loading) {
     return (
@@ -94,7 +94,8 @@ export default function MixGrid({
   };
 
   return (
-    <div className={`grid gap-4 ${singleColumn ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'}`}>
+    // One column of thin rows, no wider than the SONICWOMB lettering (or the page's px-3 edge, if narrower)
+    <div className="grid grid-cols-1 gap-3 mx-auto" style={{ maxWidth: letteringWidth }}>
       {mixes.map((mix, i) => (
         <div
           key={mix.id}

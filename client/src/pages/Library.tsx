@@ -5,6 +5,7 @@ import { fetchMixes } from '../utils/api';
 import type { Mix, MixKind } from '../types';
 import { GENRES, KINDS, kindOf } from '../types';
 import { playerPadding } from '../utils/layout';
+import { useLetteringWidth } from '../utils/lettering';
 
 interface Props {
   kind: MixKind;
@@ -19,6 +20,7 @@ export default function Library({ kind, currentMix, isPlayerPlaying, onPlay }: P
   const [error, setError] = useState<string | null>(null);
   const [genreFilter, setGenreFilter] = useState<string>('');
   const [search, setSearch] = useState('');
+  const letteringWidth = useLetteringWidth();
   const [liveSeconds, setLiveSeconds] = useState(0);
   const liveSecondsRef = useRef(0);
   const { mixId } = useParams();
@@ -81,17 +83,10 @@ export default function Library({ kind, currentMix, isPlayerPlaying, onPlay }: P
 
   return (
     <div className="library-page min-h-screen text-white">
-      <div className="max-w-7xl mx-auto px-4 pt-[230px] pb-32" style={playerPadding(currentMix)}>
+      <div className="px-3 pt-[230px] pb-32" style={playerPadding(currentMix)}>
 
-        {/* Filters */}
-        <div className="flex flex-wrap gap-3 mb-6">
-          <input
-            type="search"
-            placeholder="Search…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="input-field w-48"
-          />
+        {/* Filters: same width as the cards, so the genre box lines up with their left edge */}
+        <div className="flex flex-wrap gap-3 mb-6 mx-auto" style={{ maxWidth: letteringWidth }}>
           <select
             value={genreFilter}
             onChange={(e) => setGenreFilter(e.target.value)}
@@ -111,6 +106,13 @@ export default function Library({ kind, currentMix, isPlayerPlaying, onPlay }: P
                 <option key={g} value={g}>{g}</option>
               ))}
           </select>
+          <input
+            type="search"
+            placeholder="Search…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="input-field flex-1 min-w-0 sm:flex-none sm:w-48"
+          />
           {(genreFilter || search) && (
             <button
               onClick={() => { setGenreFilter(''); setSearch(''); }}
