@@ -86,7 +86,7 @@ export default function Library({ kind, currentMix, isPlayerPlaying, onPlay }: P
       <div className="px-3 pt-[230px] pb-32" style={playerPadding(currentMix)}>
 
         {/* Filters: same width as the cards, so the genre box lines up with their left edge */}
-        <div className="flex flex-wrap gap-3 mb-6 mx-auto" style={{ maxWidth: letteringWidth }}>
+        <div className="flex flex-wrap gap-3 mt-[20px] mb-6 mx-auto" style={{ maxWidth: letteringWidth }}>
           <select
             value={genreFilter}
             onChange={(e) => setGenreFilter(e.target.value)}
