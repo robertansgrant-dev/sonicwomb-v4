@@ -152,7 +152,7 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
               </span>
             )}
           </span>
-          <span className="mt-0.5 flex items-center justify-center gap-x-2 text-xs text-gray-400 whitespace-nowrap overflow-hidden">
+          <span className="mt-0.5 flex flex-wrap items-center justify-center gap-x-2 text-xs text-gray-400 whitespace-nowrap">
             {offline && !isAdmin && <span className="shrink-0 offline-flash font-bold text-red-400">Offline</span>}
             {showKind && <span className="shrink-0 text-cyan-400/80 uppercase tracking-wider">{KINDS[kindOf(mix)].label}</span>}
             <span className="shrink-0">{dateFormatted}</span>
