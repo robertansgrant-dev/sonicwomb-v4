@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relative Tracks</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307070c'/%3E%3Ctext x='16' y='22' font-size='16' font-weight='700' text-anchor='middle' fill='%2322d3ee' font-family='sans-serif'%3ERT%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #07070c; --panel: #12121c; --panel2: #1a1a28; --text: #e8e8f0; --dim: #9090a8;
+    --cyan: #22d3ee; --magenta: #e879f9; --green: #4ade80; --amber: #fbbf24; --red: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, Segoe UI, sans-serif; }
+  header { padding: 18px 16px 4px; max-width: 1200px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: end; gap: 8px 20px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: 1px;
+       background: linear-gradient(90deg, var(--cyan), var(--magenta)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: var(--dim); font-size: 13px; }
+  .tabs { display: flex; gap: 6px; max-width: 1200px; margin: 10px auto 0; padding: 0 16px; }
+  .tab { border-radius: 10px 10px 0 0; border-bottom: 0; padding: 8px 16px; color: var(--dim); }
+  .tab.on { color: var(--text); background: var(--panel); border-color: var(--cyan); }
+  main { max-width: 1200px; margin: 0 auto; padding: 0 16px 140px; border-top: 1px solid #2a2a3c; }
+  .search { display: flex; gap: 8px; margin: 14px 0 8px; align-items: flex-start; }
+  textarea, input[type=text] { background: var(--panel); color: var(--text); border: 1px solid #2a2a3c; border-radius: 10px; padding: 10px 12px; font: inherit; min-width: 0; }
+  textarea { flex: 1; min-height: 44px; height: 44px; resize: vertical; }
+  textarea:focus, input[type=text]:focus { outline: 2px solid var(--cyan); border-color: transparent; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid #2f2f44; background: var(--panel2); color: var(--text); padding: 6px 10px; }
+  button:hover { border-color: var(--cyan); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: linear-gradient(90deg, #0891b2, #a21caf); border: 0; padding: 10px 18px; font-weight: 600; }
+  .status { color: var(--dim); margin: 6px 0; min-height: 20px; }
+  .status.error { color: var(--red); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+  .chip { font-size: 13px; padding: 4px 9px; border-radius: 999px; background: var(--panel2); border: 1px solid #2f2f44; cursor: pointer; }
+  .crumbs { color: var(--dim); font-size: 13px; margin: 4px 0 10px; }
+  .crumbs a { color: var(--cyan); cursor: pointer; }
+  h2 { font-size: 16px; margin: 18px 0 8px; color: var(--dim); font-weight: 600; }
+  h2 b { color: var(--text); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 6px 0 12px; color: var(--dim); font-size: 14px; }
+  .toolbar select { background: var(--panel); color: var(--text); border: 1px solid #2f2f44; border-radius: 8px; padding: 5px; font: inherit; max-width: 100%; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+  @media (max-width: 400px) { .grid { grid-template-columns: 1fr; } }
+  .card { display: flex; flex-wrap: wrap; gap: 10px; background: var(--panel); border: 1px solid #22222f; border-radius: 12px; padding: 10px; min-width: 0; }
+  .card.big { margin-bottom: 6px; }
+  .card.playing { border-color: var(--magenta); box-shadow: 0 0 14px #e879f955; }
+  .cover { position: relative; width: 76px; height: 76px; flex: none; }
+  .big .cover { width: 110px; height: 110px; }
+  .cover img, .cover .noart { width: 100%; height: 100%; border-radius: 8px; object-fit: cover; background: #222; }
+  .noart { display: flex; align-items: center; justify-content: center; font-size: 26px; color: #fff6;
+           background: linear-gradient(135deg, #164e63, #581c87) !important; }
+  .play { position: absolute; inset: 0; margin: auto; width: 38px; height: 38px; border-radius: 50%; border: 0; padding: 0;
+          background: #000a; color: #fff; display: flex; align-items: center; justify-content: center; }
+  .play:hover { background: #000d; outline: 2px solid var(--cyan); }
+  .body { min-width: 0; flex: 1; }
+  .kicker { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
+  .title { font-weight: 600; overflow-wrap: anywhere; }
+  .big .title { font-size: 20px; }
+  .artist { color: var(--dim); font-size: 14px; overflow-wrap: anywhere; }
+  .facts { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; margin-top: 4px; align-items: center; }
+  .facts b { font-weight: 600; }
+  .energy { font-size: 12px; font-weight: 700; padding: 0 6px; border-radius: 5px; color: #000; }
+  .chords { font-size: 12px; color: var(--dim); margin-top: 2px; overflow-wrap: anywhere; }
+  .unsure { color: var(--dim); font-style: italic; font-weight: normal; }
+  .mix { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 999px; margin-top: 5px; border: 1px solid; }
+  .mix.easy { color: var(--green); } .mix.nudge { color: var(--amber); } .mix.clash { color: var(--red); } .mix.unknown { color: var(--dim); }
+  .why { font-size: 12px; color: var(--magenta); margin-top: 3px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; align-items: center; }
+  .actions button { font-size: 13px; padding: 3px 8px; }
+  .actions a { color: var(--cyan); font-size: 13px; text-decoration: none; }
+  .actions a:hover { text-decoration: underline; }
+  .on-heart { color: var(--magenta); border-color: var(--magenta); }
+  .on-key { color: var(--cyan); border-color: var(--cyan); }
+  .seek { flex-basis: 100%; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .seek input { flex: 1; accent-color: var(--magenta); min-width: 0; }
+  /* Collection list */
+  .folder { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; align-items: center; }
+  .folder input { flex: 1; min-width: 200px; }
+  .bar { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; margin: 6px 0; }
+  .bar div { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--magenta)); transition: width .5s; }
+  .rows { display: flex; flex-direction: column; gap: 4px; }
+  .row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 70px 78px 36px 52px auto; gap: 8px; align-items: center;
+         background: var(--panel); border: 1px solid #1e1e2b; border-radius: 9px; padding: 5px 8px; font-size: 14px; }
+  .row.playing { border-color: var(--magenta); }
+  .row.current { border-color: var(--cyan); }
+  .row .play { position: static; width: 30px; height: 30px; background: var(--panel2); }
+  .row .name { min-width: 0; overflow: hidden; }
+  .row .name div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .seek { grid-column: 1 / -1; }
+  .row .btns { display: flex; gap: 4px; }
+  .row .btns button { font-size: 12px; padding: 3px 7px; }
+  .num { font-variant-numeric: tabular-nums; color: var(--dim); }
+  @media (max-width: 640px) {
+    .row { grid-template-columns: 34px minmax(0, 1fr) auto; }
+    .row .wide { display: none; }
+    .row .meta { grid-column: 2; font-size: 12px; }
+  }
+  @media (min-width: 641px) { .row .meta { display: none; } }
+  #want { position: fixed; right: 12px; bottom: 12px; left: 12px; max-width: 420px; margin-left: auto; background: var(--panel2);
+          border: 1px solid #34344c; border-radius: 12px; padding: 10px 12px; box-shadow: 0 6px 30px #000c; z-index: 5; }
+  #want summary { cursor: pointer; font-weight: 600; }
+  #wantList { max-height: 40vh; overflow: auto; margin: 8px 0; padding-left: 20px; font-size: 14px; }
+  #wantList li { margin: 3px 0; }
+  #wantList button { font-size: 11px; padding: 0 5px; margin-left: 6px; }
+  .help { color: var(--dim); font-size: 13px; max-width: 780px; }
+  .help b { color: var(--text); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Relative Tracks</h1>
+  <div class="sub">Tracks that go with yours: BPM, key (Camelot), energy and chords</div>
+</header>
+<nav class="tabs" role="tablist">
+  <button class="tab on" data-tab="discover" role="tab">Discover</button>
+  <button class="tab" data-tab="collection" role="tab">My collection <span id="collCount" class="num"></span></button>
+</nav>
+<main>
+  <section id="tab-discover">
+    <div class="search">
+      <textarea id="q" placeholder="Type a track (Artist - Title), or paste a whole tracklist" aria-label="Track or tracklist"></textarea>
+      <button class="primary" id="go">Find</button>
+    </div>
+    <div class="status" id="status"></div>
+    <div id="alts" class="chips"></div>
+    <div id="crumbs" class="crumbs"></div>
+    <div id="seed"></div>
+    <div id="mine"></div>
+    <div id="toolbar" class="toolbar" hidden>
+      <label id="compareBox">Compare with <select id="compare"></select></label>
+      <label>Sort <select id="sort">
+        <option value="mix">Best to mix in</option>
+        <option value="votes">Most related</option>
+        <option value="deezer">Deezer's order</option>
+        <option value="bpm">BPM</option>
+        <option value="energy">Energy</option>
+      </select></label>
+      <label><input type="checkbox" id="easyOnly"> Only easy mixes</label>
+      <label><input type="checkbox" id="energyNear"> Energy within ±1</label>
+    </div>
+    <div id="grid" class="grid"></div>
+    <div id="intro" class="help">
+      <p><b>One track:</b> type it and press Enter. You get tracks that go with it from Deezer (artist radio and related artists),
+         and the best matches from <b>your own collection</b>. <b>Dig ▸</b> follows any of them.</p>
+      <p><b>A whole tracklist:</b> paste it (for example from Identify tracks) and press Find. Tracks related to several of yours come first.</p>
+      <p>Key is in Camelot code: the same number, or one step round the wheel (8A → 7A, 9A or 8B), mixes in key.
+         <b>Mixes easily</b> = compatible key and within 3% BPM; <b>nudge tempo</b> = compatible key, within 8%.
+         <b>Energy</b> 1–10: 1 no beat, 2–4 chillout, 5 deep, 6 house/techno, 7 peak time, 8–9 anthems; move about one step at a time.
+         <b>🎹 Key</b> plays a soft chord in the detected key so you can check it by ear.</p>
+      <p>Deezer tracks are analysed from their 30-second preview, so treat those figures as a good guess.</p>
+    </div>
+  </section>
+
+  <section id="tab-collection" hidden>
+    <div class="folder">
+      <input type="text" id="folder" aria-label="Music folder">
+      <button class="primary" id="scan">Analyse</button>
+      <button id="stopScan" hidden>Stop</button>
+    </div>
+    <div class="bar" id="scanBar" hidden><div style="width:0"></div></div>
+    <div class="status" id="scanStatus"></div>
+    <div id="current"></div>
+    <div class="toolbar">
+      <input type="text" id="filter" placeholder="Filter by artist, title, album, genre, key (8A) or BPM" aria-label="Filter" style="flex:1;min-width:220px">
+      <label>Sort <select id="collSort">
+        <option value="artist">Artist</option>
+        <option value="title">Title</option>
+        <option value="bpm">BPM</option>
+        <option value="camelot">Key (Camelot)</option>
+        <option value="energy">Energy</option>
+      </select></label>
+      <label><input type="checkbox" id="hideMixes" checked> Hide whole mixes</label>
+    </div>
+    <div id="rows" class="rows"></div>
+    <div style="margin:12px 0"><button id="more" hidden>Show more</button></div>
+    <p class="help">Each file is analysed once (3 minutes from a quarter of the way in) and remembered; <b>Analyse</b> again later only does new or changed files.
+       Keys come from your files' tags where they have one (rekordbox / Mixed In Key analyse the full track), otherwise from the audio.</p>
+  </section>
+</main>
+<details id="want">
+  <summary>♥ Want list (<span id="wantCount">0</span>)</summary>
+  <ol id="wantList"></ol>
+  <button id="copyWant">Copy list</button> <button id="clearWant">Clear</button>
+</details>
+<audio id="audio" preload="none"></audio>
+<script>
+const $ = id => document.getElementById(id);
+const audio = $('audio');
+const tracks = new Map();   // uid -> track ('d…' Deezer, 'c…' your collection)
+const analysis = {};        // uid -> analysis
+const waiting = {};
+let queue = [], running = 0;
+let view = null;            // Discover: { kind: 'one'|'mix', seeds, suggestions }
+let trail = [];
+let playingId = null;
+let coll = [];              // your collection (analysis records)
+let currentId = null;       // collection track picked with Match ▸
+let shown = 150;
+
+function store(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
+function save(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }
+let want = store('rt-want2', []);
+
+async function api(path, body) {
+  const res = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  const data = await res.json().catch(() => ({ error: `Server answered ${res.status}` }));
+  if (!res.ok || data.error) throw new Error(data.error || `Server answered ${res.status}`);
+  return data;
+}
+function status(text, error) { const s = $('status'); s.textContent = text || ''; s.className = 'status' + (error ? ' error' : ''); }
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function clock(s) { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; }
+
+function addDeezer(list) {
+  return list.map(t => { const u = { ...t, uid: 'd' + t.id }; tracks.set(u.uid, u); return u; });
+}
+function addCollection(list) {
+  coll = list.map(r => {
+    const u = { ...r, uid: 'c' + r.id, cover: '', preview: `/api/file?id=${r.id}`, link: '' };
+    tracks.set(u.uid, u);
+    analysis[u.uid] = r.error ? { failed: r.error } : r;
+    return u;
+  });
+}
+
+// ---- Analysis of Deezer tracks: three at a time, cached on the server
+function analyse(uid, done) {
+  if (analysis[uid]) return done(analysis[uid]);
+  if (waiting[uid]) return waiting[uid].push(done);
+  waiting[uid] = [done];
+  queue.push(uid);
+  pump();
+}
+function pump() {
+  while (running < 3 && queue.length) {
+    const uid = queue.shift();
+    running++;
+    api(`/api/analyse?id=${uid.slice(1)}`).catch(e => ({ failed: e.message })).then(r => {
+      running--;
+      analysis[uid] = r;
+      (waiting[uid] || []).forEach(cb => cb(r));
+      delete waiting[uid];
+      if (!running && !queue.length && $('status').textContent.includes('Analysing')) status($('status').textContent.replace(' Analysing BPM, key and energy…', ''));
+      pump();
+    });
+  }
+}
+
+// ---- Mixing compatibility
+function camelotParts(c) { const m = /^(\d+)([AB])$/.exec(c || ''); return m ? [+m[1], m[2]] : null; }
+function keysFit(a, b) {
+  const x = camelotParts(a), y = camelotParts(b);
+  if (!x || !y) return null;
+  if (x[1] === y[1]) { const d = Math.abs(x[0] - y[0]); return d === 0 || d === 1 || d === 11; }
+  return x[0] === y[0];
+}
+function tempoGap(r, ref) {
+  // Either reading of an unsure tempo may be the right one; half or double time mixes too
+  const as = [r.bpm, r.bpm_alt].filter(Boolean), bs = [ref.bpm, ref.bpm_alt].filter(Boolean);
+  if (!as.length || !bs.length) return null;
+  return Math.min(...as.flatMap(a => bs.flatMap(b => [1, 2, 0.5].map(f => Math.abs(a * f / b - 1))))) * 100;
+}
+function energyNote(r, ref) {
+  if (!r.energy || !ref.energy) return '';
+  const d = r.energy - ref.energy;
+  return d === 0 ? ' · same energy' : ` · energy ${d > 0 ? '+' : ''}${d}`;
+}
+function mixVerdict(r, ref) {
+  if (!r || !ref || r.failed || ref.failed) return { cls: 'unknown', text: 'no analysis yet', score: 3 };
+  const k = keysFit(r.camelot, ref.camelot), t = tempoGap(r, ref), e = energyNote(r, ref);
+  const ed = r.energy && ref.energy ? Math.abs(r.energy - ref.energy) : 0;
+  if (k === null || t === null) return { cls: 'unknown', text: 'not enough to compare', score: 3 };
+  if (!k) return { cls: 'clash', text: `key clash · ${t.toFixed(0)}% tempo${e}`, score: 4 + t / 100 };
+  if (t <= 3) return { cls: 'easy', text: `mixes easily · ${t.toFixed(1)}% tempo${e}`, score: t / 100 + ed / 10 };
+  if (t <= 8) return { cls: 'nudge', text: `in key · nudge tempo ${t.toFixed(0)}%${e}`, score: 1 + t / 100 + ed / 10 };
+  return { cls: 'clash', text: `in key · ${t.toFixed(0)}% tempo apart${e}`, score: 2 + t / 100 };
+}
+function energyNear(r, ref) { return !r || !ref || !r.energy || !ref.energy || Math.abs(r.energy - ref.energy) <= 1; }
+
+// ---- Hear the key: a soft chord (root, third, fifth, octave) in the detected key
+const NOTES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+let drone = null;
+function stopDrone() {
+  if (!drone) return;
+  const { ctx, gain } = drone;
+  gain.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
+  setTimeout(() => ctx.close(), 800);
+  drone = null;
+}
+function playDrone(uid) {
+  const r = analysis[uid];
+  const m = /^([A-G][#b]?)(m?)$/.exec((r && r.key) || '');
+  if (!m) return;
+  const root = NOTES.indexOf(m[1]), minor = m[2] === 'm';
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const gain = ctx.createGain(); gain.gain.value = 0;
+  const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 1400;
+  filter.connect(gain).connect(ctx.destination);
+  for (const [semi, type, level] of [[0, 'sine', 1], [12, 'triangle', .5], [12 + (minor ? 3 : 4), 'triangle', .45], [19, 'triangle', .4], [24, 'sine', .25]]) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = 440 * Math.pow(2, (48 + root + semi - 69) / 12); g.gain.value = level;
+    o.connect(g).connect(filter); o.start();
+  }
+  gain.gain.setTargetAtTime(0.07, ctx.currentTime, 0.3);
+  drone = { ctx, gain, uid };
+}
+function toggleDrone(uid) {
+  const same = drone && drone.uid === uid;
+  stopDrone();
+  if (!same) playDrone(uid);
+  renderAll();
+}
+
+// ---- Rendering
+const ENERGY_COLOURS = ['', '#64748b', '#38bdf8', '#22d3ee', '#2dd4bf', '#4ade80', '#a3e635', '#facc15', '#fb923c', '#f87171', '#f472b6'];
+function energyBadge(e) { return e ? `<span class="energy" style="background:${ENERGY_COLOURS[e]}" title="Energy ${e} of 10">E${e}</span>` : ''; }
+function facts(r) {
+  if (!r) return '<span class="unsure">analysing…</span>';
+  if (r.failed) return `<span class="unsure">couldn't analyse (${esc(r.failed)})</span>`;
+  if (r.is_mix) return `<span class="unsure">a whole mix (${clock(r.duration)})</span>`;
+  const bpm = !r.bpm ? 'BPM ?'
+    : r.bpm_alt ? `<b>${r.bpm}</b> BPM <span class="unsure">(or ${r.bpm_alt})</span>`
+    : `<b>${r.bpm}</b> BPM${!r.bpm_sure ? ' <span class="unsure">(unsure)</span>' : ''}`;
+  const from = r.key_from === 'tag' ? ' title="Key from the file\'s tag"' : '';
+  const key = r.key ? `<span${from}><b>${esc(r.camelot)}</b> ${esc(r.key)}${r.key_confidence === 'low' ? ' <span class="unsure">(unsure)</span>' : ''}</span>` : 'key ?';
+  return `<span>${bpm}</span>${key}${energyBadge(r.energy)}`;
+}
+function links(t) {
+  const q = encodeURIComponent(`${t.artist} ${t.title}`);
+  return (t.link ? `<a href="${esc(t.link)}" target="_blank" rel="noopener">Deezer</a> ` : '') +
+    `<a href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">YouTube</a>
+    <a href="https://www.beatport.com/search?q=${q}" target="_blank" rel="noopener">Beatport</a>
+    <a href="https://bandcamp.com/search?q=${q}" target="_blank" rel="noopener">Bandcamp</a>`;
+}
+const PLAY = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2l10 6-10 6z"/></svg>';
+const STOP = '<svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor"><rect width="14" height="14" rx="2"/></svg>';
+function playButton(t) {
+  return t.preview ? `<button class="play" data-play="${t.uid}" aria-label="${playingId === t.uid ? 'Stop' : 'Play'}">${playingId === t.uid ? STOP : PLAY}</button>` : '';
+}
+function seekBar(t) {
+  if (playingId !== t.uid) return '';
+  const d = audio.duration && isFinite(audio.duration) ? audio.duration : 0;
+  return `<div class="seek"><span class="pos">${clock(audio.currentTime)}</span>
+    <input type="range" min="0" max="${d || 30}" step="0.1" value="${audio.currentTime}" data-seek aria-label="Seek">
+    <span class="len">${clock(d)}</span></div>`;
+}
+function heart(t) {
+  const on = want.some(w => w.uid === t.uid);
+  return `<button class="${on ? 'on-heart' : ''}" data-want="${t.uid}" aria-pressed="${on}">${on ? '♥' : '♡'} Want</button>`;
+}
+function keyButton(t) {
+  const r = analysis[t.uid];
+  if (!r || !r.key) return '';
+  const on = !!drone && drone.uid === t.uid;
+  return `<button class="${on ? 'on-key' : ''}" data-key="${t.uid}" aria-pressed="${on}" title="Play a soft chord in ${esc(r.key)} to check the key by ear">🎹 Key</button>`;
+}
+function coverHtml(t) {
+  return `<div class="cover">${t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy">` : '<div class="noart">♪</div>'}${playButton(t)}</div>`;
+}
+function card(t, ref, opts = {}) {
+  const r = analysis[t.uid], v = ref ? mixVerdict(r, analysis[ref.uid]) : null;
+  const why = t.related_to ? `<div class="why">Goes with ${t.related_to.length} of your tracks: ${esc(t.related_to.join(' · '))}</div>` : '';
+  const mine = t.uid[0] === 'c';
+  return `<div class="card${opts.big ? ' big' : ''}${playingId === t.uid ? ' playing' : ''}" data-card="${t.uid}">
+    ${coverHtml(t)}
+    <div class="body">${opts.kicker ? `<div class="kicker">${opts.kicker}</div>` : ''}
+      <div class="title">${esc(t.title)}</div><div class="artist">${esc(t.artist)}${mine && t.album ? ` · <span class="unsure">${esc(t.album)}</span>` : ''}</div>
+      <div class="facts">${facts(r)}</div>
+      ${r && r.chords ? `<div class="chords">Chords (rough): ${esc(r.chords)}</div>` : ''}
+      ${v ? `<span class="mix ${v.cls}">${esc(v.text)}</span>` : ''}${why}
+      <div class="actions">${opts.big ? '' : mine ? `<button data-match="${t.uid}">Match ▸</button>` : `<button data-dig="${t.uid}">Dig ▸</button>`}
+        ${mine ? `<button data-deezer="${t.uid}">More on Deezer ▸</button>` : ''}${keyButton(t)}${heart(t)} ${links(t)}</div></div>
+    ${seekBar(t)}</div>`;
+}
+
+// Best matches from your collection for a reference track
+function collectionMatches(ref, limit, nearOnly) {
+  const rr = analysis[ref.uid];
+  if (!rr || rr.failed || !coll.length) return [];
+  return coll.filter(t => t.uid !== ref.uid && !t.is_mix && !t.error
+      && !(t.artist === ref.artist && t.title === ref.title)
+      && (!nearOnly || energyNear(analysis[t.uid], rr)))
+    .map(t => ({ t, v: mixVerdict(analysis[t.uid], rr) }))
+    .filter(x => x.v.cls === 'easy' || x.v.cls === 'nudge')
+    .sort((a, b) => a.v.score - b.v.score)
+    .slice(0, limit).map(x => x.t);
+}
+
+function refTrack() { return view && (view.seeds.find(s => s.uid === $('compare').value) || view.seeds[view.seeds.length - 1]); }
+
+function renderDiscover() {
+  $('crumbs').innerHTML = trail.length > 1
+    ? 'Dug from: ' + trail.map((t, i) => i < trail.length - 1 ? `<a data-crumb="${i}">${esc(t.artist)} - ${esc(t.title)}</a>` : `${esc(t.artist)} - ${esc(t.title)}`).join(' ▸ ')
+    : '';
+  if (!view) { $('seed').innerHTML = $('mine').innerHTML = $('grid').innerHTML = ''; $('toolbar').hidden = true; return; }
+  $('toolbar').hidden = false;
+  $('intro').hidden = true;
+  const ref = refTrack();
+  $('seed').innerHTML = view.kind === 'one' ? card(view.seeds[0], null, { big: true, kicker: 'Tracks that go with' }) : '';
+  const mine = collectionMatches(ref, 8, $('energyNear').checked);
+  $('mine').innerHTML = !coll.length ? '' : `<h2>From <b>your collection</b>, to mix after ${esc(ref.artist)} - ${esc(ref.title)}</h2>` +
+    (mine.length ? `<div class="grid">${mine.map(t => card(t, ref)).join('')}</div>`
+      : `<p class="help">${analysis[ref.uid] ? 'Nothing in your collection is in key and within 8% tempo.' : 'Waiting for the analysis…'}</p>`);
+  const list = view.suggestions.map((t, i) => ({ t, i }));
+  const rr = analysis[ref.uid];
+  const sortKey = ({
+    deezer: x => x.i,
+    votes: x => -(x.t.related_to ? x.t.related_to.length : 0) * 1000 + x.i,
+    bpm: x => (analysis[x.t.uid] && analysis[x.t.uid].bpm) || 999,
+    energy: x => (analysis[x.t.uid] && analysis[x.t.uid].energy) || 99,
+    mix: x => mixVerdict(analysis[x.t.uid], rr).score * 1000 + x.i,
+  })[$('sort').value];
+  list.sort((a, b) => sortKey(a) - sortKey(b));
+  let out = list.map(x => x.t);
+  if ($('easyOnly').checked) out = out.filter(t => mixVerdict(analysis[t.uid], rr).cls === 'easy');
+  if ($('energyNear').checked) out = out.filter(t => energyNear(analysis[t.uid], rr));
+  $('grid').innerHTML = (coll.length ? '<h2 style="grid-column:1/-1;margin-top:4px">From <b>Deezer</b></h2>' : '') +
+    (out.map(t => card(t, ref)).join('') || '<p class="help">Nothing matches those filters.</p>');
+}
+
+// ---- Collection tab
+function collFiltered() {
+  const words = $('filter').value.toLowerCase().split(/\s+/).filter(Boolean);
+  let list = coll.filter(t => !($('hideMixes').checked && t.is_mix));
+  if (words.length) list = list.filter(t => {
+    const hay = `${t.artist} ${t.title} ${t.album} ${t.genre} ${t.camelot || ''} ${t.key || ''} ${t.bpm ? Math.round(t.bpm) : ''} e${t.energy || ''}`.toLowerCase();
+    return words.every(w => hay.includes(w));
+  });
+  const by = $('collSort').value;
+  const num = v => v ?? 999;
+  const cam = c => { const p = camelotParts(c); return p ? p[0] * 2 + (p[1] === 'B') : 99; };
+  const cmp = {
+    artist: (a, b) => (a.artist || '~').localeCompare(b.artist || '~') || a.title.localeCompare(b.title),
+    title: (a, b) => a.title.localeCompare(b.title),
+    bpm: (a, b) => num(a.bpm) - num(b.bpm),
+    camelot: (a, b) => cam(a.camelot) - cam(b.camelot) || num(a.bpm) - num(b.bpm),
+    energy: (a, b) => num(a.energy) - num(b.energy) || num(a.bpm) - num(b.bpm),
+  }[by];
+  return list.sort(cmp);
+}
+function row(t) {
+  const r = analysis[t.uid] || {};
+  const key = r.key ? `<b>${esc(r.camelot)}</b> ${esc(r.key)}` : '';
+  const bpm = r.bpm ? `${r.bpm}${r.bpm_sure ? '' : '?'}` : r.is_mix ? 'mix' : r.failed ? '✕' : '';
+  return `<div class="row${playingId === t.uid ? ' playing' : ''}${currentId === t.uid ? ' current' : ''}" data-card="${t.uid}">
+    ${playButton(t)}
+    <div class="name"><div class="title" title="${esc(t.file)}">${esc(t.title)}</div><div class="artist">${esc(t.artist)}</div></div>
+    <div class="num wide">${bpm} BPM</div><div class="wide">${key}</div><div class="wide">${energyBadge(r.energy)}</div>
+    <div class="num wide">${clock(t.duration)}</div>
+    <div class="meta num">${bpm} · ${key} ${energyBadge(r.energy)}</div>
+    <div class="btns">${t.is_mix || t.error ? '' : `<button data-match="${t.uid}">Match ▸</button>`}</div>
+    ${seekBar(t)}</div>`;
+}
+function renderCollection() {
+  $('collCount').textContent = coll.length ? `(${coll.filter(t => !t.is_mix).length})` : '';
+  const cur = currentId && tracks.get(currentId);
+  if (cur) {
+    const near = $('energyNear').checked;
+    const matches = collectionMatches(cur, 30, near);
+    $('current').innerHTML = card(cur, null, { big: true, kicker: 'Goes next after' }) +
+      `<div class="toolbar"><label><input type="checkbox" data-near ${near ? 'checked' : ''}> Energy within ±1</label>
+        <button data-clearcur>Close</button></div>` +
+      (matches.length ? `<div class="grid">${matches.map(t => card(t, cur)).join('')}</div>`
+        : '<p class="help">Nothing in your collection is in key and within 8% tempo of this one.</p>') + '<h2>All tracks</h2>';
+  } else $('current').innerHTML = '';
+  const list = collFiltered();
+  $('rows').innerHTML = list.slice(0, shown).map(row).join('') || `<p class="help">${coll.length ? 'Nothing matches that filter.' : 'Nothing analysed yet: check the folder and press Analyse.'}</p>`;
+  $('more').hidden = list.length <= shown;
+  $('more').textContent = `Show more (${list.length - shown} left)`;
+}
+let renderTimer = null;
+function renderAll() { clearTimeout(renderTimer); renderTimer = setTimeout(renderNow, 60); }
+function renderNow() { renderDiscover(); renderCollection(); }
+function renderWant() {
+  $('wantCount').textContent = want.length;
+  $('wantList').innerHTML = want.map(w => `<li>${esc(w.artist)} - ${esc(w.title)} <button data-unwant="${w.uid}" aria-label="Remove">×</button></li>`).join('');
+}
+
+// Seek bars: update in place while playing (a full re-render would fight the slider)
+audio.addEventListener('timeupdate', () => {
+  document.querySelectorAll('.seek').forEach(s => {
+    s.querySelector('.pos').textContent = clock(audio.currentTime);
+    const r = s.querySelector('input');
+    if (document.activeElement !== r) r.value = audio.currentTime;
+  });
+});
+audio.addEventListener('durationchange', () => {
+  document.querySelectorAll('.seek').forEach(s => {
+    const d = isFinite(audio.duration) ? audio.duration : 0;
+    s.querySelector('.len').textContent = clock(d);
+    s.querySelector('input').max = d || 30;
+  });
+});
+audio.addEventListener('ended', () => { playingId = null; renderNow(); });
+document.addEventListener('input', e => { if (e.target.matches('[data-seek]')) audio.currentTime = Number(e.target.value); });
+
+// ---- Discover actions
+function setCompare() {
+  const sel = $('compare');
+  sel.innerHTML = view.seeds.map(s => `<option value="${s.uid}">${esc(s.artist)} - ${esc(s.title)}</option>`).join('');
+  sel.value = view.seeds[view.seeds.length - 1].uid;  // a tracklist: what you'd mix out of
+  $('compareBox').hidden = view.kind === 'one';
+  $('sort').querySelector('[value=votes]').hidden = view.kind === 'one';
+  if (view.kind === 'one' && $('sort').value === 'votes') $('sort').value = 'mix';
+}
+function analyseView() { for (const t of [...view.seeds, ...view.suggestions]) analyse(t.uid, renderAll); }
+async function showRelated(track, fromTrail) {
+  showTab('discover');
+  status(`Finding tracks that go with ${track.artist} - ${track.title}…`);
+  try {
+    const data = await api(`/api/related?id=${String(track.id).replace(/^d/, '')}`);
+    const [seed] = addDeezer([data.seed]);
+    if (!fromTrail) trail.push(seed);
+    view = { kind: 'one', seeds: [seed], suggestions: addDeezer(data.suggestions) };
+    setCompare();
+    status(data.suggestions.length ? `${data.suggestions.length} tracks. Analysing BPM, key and energy…` : 'Deezer has no related tracks for this one.');
+    renderAll(); analyseView();
+    window.scrollTo({ top: 0 });
+  } catch (e) { status(e.message, true); }
+}
+async function searchAndShow(text) {
+  status('Searching…');
+  $('alts').innerHTML = '';
+  try {
+    const hits = addDeezer(await api(`/api/search?q=${encodeURIComponent(text)}`));
+    if (!hits.length) return status(`Deezer doesn't know "${text}". Try fewer words, or only the artist.`, true);
+    if (hits.length > 1) $('alts').innerHTML = '<span class="kicker" style="align-self:center">Not this one?</span>' +
+      hits.slice(1).map(h => `<span class="chip" data-alt="${h.uid}">${esc(h.artist)} - ${esc(h.title)}${h.album ? ` <span class="unsure">(${esc(h.album)})</span>` : ''}</span>`).join('');
+    trail = [];
+    showRelated(hits[0]);
+  } catch (e) { status(e.message, true); }
+}
+async function find() {
+  const lines = $('q').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (!lines.length) return;
+  if (lines.length === 1) return searchAndShow(lines[0]);
+  $('alts').innerHTML = '';
+  status(`Looking up ${lines.length} tracks and what goes with each… (about ${Math.ceil(lines.length * 1.5)} s)`);
+  try {
+    const data = await api('/api/mix', { lines });
+    if (!data.seeds.length) return status("Deezer didn't find any of those tracks.", true);
+    trail = [];
+    view = { kind: 'mix', seeds: addDeezer(data.seeds), suggestions: addDeezer(data.suggestions) };
+    setCompare();
+    $('sort').value = 'votes';
+    const miss = data.missing.length ? ` Not found on Deezer: ${data.missing.join(' · ')}.` : '';
+    status(`Found ${data.seeds.length} of your tracks; ${data.suggestions.length} suggestions.${miss} Analysing BPM, key and energy…`);
+    renderAll(); analyseView();
+  } catch (e) { status(e.message, true); }
+}
+$('go').onclick = find;
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); find(); } });
+$('q').addEventListener('input', () => { const q = $('q'); q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight + 2, 300) + 'px'; });
+['compare', 'sort', 'easyOnly', 'energyNear', 'collSort', 'hideMixes'].forEach(id => $(id).addEventListener('change', () => { shown = 150; renderAll(); }));
+$('filter').addEventListener('input', () => { shown = 150; renderAll(); });
+$('more').onclick = () => { shown += 300; renderAll(); };
+
+// ---- Tabs
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  $('tab-discover').hidden = name !== 'discover';
+  $('tab-collection').hidden = name !== 'collection';
+  save('rt-tab', name);
+}
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// ---- Collection loading and scanning
+let scanTimer = null;
+async function loadCollection() {
+  try {
+    const data = await api('/api/collection');
+    if (document.activeElement !== $('folder')) $('folder').value = data.folder;
+    addCollection(data.tracks);
+    showScan(data.scan);
+    renderAll();
+  } catch (e) { $('scanStatus').textContent = e.message; }
+}
+function showScan(s) {
+  $('scan').hidden = s.running;
+  $('stopScan').hidden = !s.running;
+  $('scanBar').hidden = !s.running;
+  const pct = s.total ? (s.done / s.total) * 100 : 0;
+  $('scanBar').firstElementChild.style.width = pct + '%';
+  if (s.running) {
+    const left = s.seconds_left != null ? ` · about ${s.seconds_left > 90 ? Math.round(s.seconds_left / 60) + ' min' : s.seconds_left + ' s'} left` : '';
+    $('scanStatus').textContent = s.total ? `Analysing ${s.done} of ${s.total}${left}${s.errors ? ` · ${s.errors} couldn't be read` : ''}` : (s.message || 'Starting…');
+    clearTimeout(scanTimer);
+    scanTimer = setTimeout(pollScan, 2000);
+  } else {
+    $('scanStatus').textContent = s.message || (coll.length ? `${coll.filter(t => !t.is_mix).length} tracks analysed${coll.some(t => t.is_mix) ? ` (and ${coll.filter(t => t.is_mix).length} whole mixes)` : ''}.` : '');
+  }
+}
+let polls = 0;
+async function pollScan() {
+  try {
+    const s = await api('/api/collection/status');
+    // Pick up newly analysed tracks every 10 s, and when finished
+    if (!s.running || ++polls % 5 === 0) return loadCollection();
+    showScan(s);
+  } catch { scanTimer = setTimeout(pollScan, 5000); }
+}
+$('scan').onclick = async () => {
+  try { showScan(await api('/api/collection/scan', { folder: $('folder').value })); }
+  catch (e) { $('scanStatus').textContent = e.message; }
+};
+$('stopScan').onclick = () => api('/api/collection/stop', {}).then(showScan).catch(() => {});
+
+// ---- Clicks
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-play],[data-dig],[data-want],[data-unwant],[data-alt],[data-crumb],[data-key],[data-match],[data-deezer],[data-clearcur],[data-near]');
+  if (!el) return;
+  const d = el.dataset;
+  if (d.play) {
+    const t = tracks.get(d.play);
+    if (playingId === t.uid) { audio.pause(); playingId = null; }
+    else { audio.src = t.preview; audio.play().catch(() => status("Couldn't play that.", true)); playingId = t.uid; }
+    return renderNow();
+  }
+  if (d.dig) return showRelated(tracks.get(d.dig));
+  if (d.alt) { trail = []; return showRelated(tracks.get(d.alt)); }
+  if (d.crumb) { const i = Number(d.crumb), t = trail[i]; trail = trail.slice(0, i + 1); return showRelated(t, true); }
+  if (d.key) return toggleDrone(d.key);
+  if (d.match) {
+    currentId = d.match; showTab('collection'); renderNow();
+    return $('current').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  if (d.deezer) { const t = tracks.get(d.deezer); $('q').value = `${t.artist} ${t.title}`; return searchAndShow(`${t.artist} ${t.title}`); }
+  if (d.clearcur !== undefined) { currentId = null; return renderNow(); }
+  if (d.near !== undefined) { $('energyNear').checked = el.checked; return renderNow(); }
+  if (d.want) {
+    const t = tracks.get(d.want);
+    want = want.some(w => w.uid === t.uid) ? want.filter(w => w.uid !== t.uid) : [...want, { uid: t.uid, artist: t.artist, title: t.title }];
+    save('rt-want2', want); renderWant(); return renderNow();
+  }
+  if (d.unwant) { want = want.filter(w => w.uid !== d.unwant); save('rt-want2', want); renderWant(); renderNow(); }
+});
+$('copyWant').onclick = async () => {
+  try { await navigator.clipboard.writeText(want.map(w => `${w.artist} - ${w.title}`).join('\n')); $('copyWant').textContent = 'Copied'; setTimeout(() => $('copyWant').textContent = 'Copy list', 1500); }
+  catch { status("Couldn't copy; select the list and copy it by hand.", true); }
+};
+$('clearWant').onclick = () => { if (want.length && confirm('Clear the want list?')) { want = []; save('rt-want2', want); renderWant(); renderNow(); } };
+
+renderWant();
+showTab(store('rt-tab', 'discover'));
+loadCollection();
+$('q').focus();
+</script>
+</body>
+</html>

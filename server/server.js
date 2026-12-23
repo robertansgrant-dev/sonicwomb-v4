@@ -11,6 +11,7 @@ const loginLimit = require('./middleware/loginLimit');
 const mixesRouter = require('./routes/mixes');
 const uploadRouter = require('./routes/upload');
 const statsRouter = require('./routes/stats');
+const exploreRouter = require('./routes/explore');
 const { router: siteRouter, SITE_DIR } = require('./routes/site');
 const { backfillAudioInfo } = require('./db/audioInfo');
 
@@ -113,6 +114,7 @@ app.use((req, _res, next) => {
 app.use('/api/mixes', mixesRouter);
 app.use('/api/mixes', uploadRouter);
 app.use('/api', statsRouter);
+app.use('/api/explore', exploreRouter);
 app.use('/api/site', siteRouter);
 
 // Serve client build in production

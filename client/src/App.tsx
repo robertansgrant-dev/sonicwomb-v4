@@ -6,6 +6,7 @@ import Home from './pages/Home';
 import Library from './pages/Library';
 import Landing from './pages/Landing';
 import Admin from './pages/Admin';
+import Explore from './pages/Explore';
 import { incrementPlayCount, isLoggedIn, AUTH_EVENT } from './utils/api';
 import type { Mix } from './types';
 import { KINDS, KIND_ORDER } from './types';
@@ -61,6 +62,7 @@ function Nav() {
       active: (isActive: boolean) => isActive || pathname.startsWith(`/${KINDS[k].segment}/`),
       end: true,
     })),
+    { to: '/explore', label: 'Explore', active: (isActive: boolean) => isActive, end: false },
     { to: '/Just_Fractals', label: 'Fractals', active: (isActive: boolean) => isActive, end: false },
     // Only on devices where Robbie is logged in; anyone else gets to /admin by typing it
     ...(loggedIn ? [{ to: '/admin', label: 'Admin', active: (isActive: boolean) => isActive, end: false, red: true }] : []),
@@ -198,6 +200,7 @@ export default function App() {
           <Route key={k} path={KINDS[k].listPath} element={<Library kind={k} currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />,
           <Route key={`${k}-item`} path={`/${KINDS[k].segment}/:mixId`} element={<Library kind={k} currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />,
         ])}
+        <Route path="/explore" element={<Explore currentMix={currentMix} />} />
         <Route path="/Just_Fractals" element={<Home currentMix={currentMix} onPlay={handlePlay} />} />
         <Route path="/admin" element={<Admin sitePlaying={currentMix} />} />
       </Routes>

@@ -13,3 +13,9 @@ Thumbs.db
 .env*
 *_tracklist.txt
 __pycache__/
+
+# Relative Tracks analysis cache
+tools/relative-tracks/cache.json
+tools/relative-tracks/collection.json
+tools/relative-tracks/collection.tmp
+tools/relative-tracks/settings.json
