@@ -64,10 +64,20 @@
   100% { filter: hue-rotate(360deg) saturate(3) brightness(1.6); }
 }
 
-/* Aura round the card that's playing: cyan and magenta breathing in turn */
+/* Aura round the card that's playing: pulses from a thin cyan glow to a bright magenta one.
+   Both keyframes need the same layers in the same order (and inset last), or the browser
+   can't blend between them and the glow jumps instead of fading. */
 @keyframes playing-glow {
-  0%, 100% { box-shadow: 0 0 14px 2px rgba(34, 211, 238, 0.6), 0 0 36px 8px rgba(217, 70, 239, 0.25); }
-  50%      { box-shadow: 0 0 22px 4px rgba(217, 70, 239, 0.65), 0 0 48px 12px rgba(34, 211, 238, 0.3); }
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.8), 0 0 14px 3px rgba(34, 211, 238, 0.75),
+      0 0 34px 8px rgba(217, 70, 239, 0.35), 0 0 60px 12px rgba(34, 211, 238, 0),
+      inset 0 0 14px rgba(34, 211, 238, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgba(255, 120, 255, 1), 0 0 22px 6px rgba(255, 80, 255, 1),
+      0 0 60px 18px rgba(217, 70, 239, 0.8), 0 0 110px 30px rgba(34, 211, 238, 0.5),
+      inset 0 0 40px rgba(217, 70, 239, 0.5);
+  }
 }
 
 @keyframes offline-flash {
@@ -101,7 +111,7 @@
   }
 
   .playing-glow {
-    animation: playing-glow 3s ease-in-out infinite;
+    animation: playing-glow 2s ease-in-out infinite;
   }
 
   /* Text that sits straight on the fractal background */
@@ -110,7 +120,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .offline-flash { animation: none; }
-    .playing-glow { animation: none; box-shadow: 0 0 18px 3px rgba(34, 211, 238, 0.6); }
+    .playing-glow { animation: none; box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.8), 0 0 28px 6px rgba(34, 211, 238, 0.7); }
   }
 
   .input-field {
