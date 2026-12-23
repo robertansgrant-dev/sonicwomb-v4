@@ -54,7 +54,7 @@ function Nav() {
     return () => window.removeEventListener('keydown', onKey);
   }, [menuOpen]);
 
-  const links = [
+  const links: { to: string; label: string; active: (isActive: boolean) => boolean; end: boolean; red?: boolean }[] = [
     ...KIND_ORDER.map((k) => ({
       to: KINDS[k].listPath,
       label: KINDS[k].plural,
@@ -63,7 +63,7 @@ function Nav() {
     })),
     { to: '/Just_Fractals', label: 'Fractals', active: (isActive: boolean) => isActive, end: false },
     // Only on devices where Robbie is logged in; anyone else gets to /admin by typing it
-    ...(loggedIn ? [{ to: '/admin', label: 'Admin', active: (isActive: boolean) => isActive, end: false }] : []),
+    ...(loggedIn ? [{ to: '/admin', label: 'Admin', active: (isActive: boolean) => isActive, end: false, red: true }] : []),
   ];
 
   return (
@@ -84,7 +84,9 @@ function Nav() {
             key={l.to}
             to={l.to}
             end={l.end}
-            className={({ isActive }) => `text-sm whitespace-nowrap transition-colors ${l.active(isActive) ? 'text-cyan-400' : 'text-gray-400 hover:text-white'}`}
+            className={({ isActive }) => `text-sm whitespace-nowrap transition-colors ${
+              l.red ? (l.active(isActive) ? 'text-red-400' : 'text-red-500 hover:text-red-400') : l.active(isActive) ? 'text-cyan-400' : 'text-gray-400 hover:text-white'
+            }`}
           >
             {l.label}
           </NavLink>
@@ -115,7 +117,9 @@ function Nav() {
               key={l.to}
               to={l.to}
               end={l.end}
-              className={({ isActive }) => `px-5 py-3 text-lg transition-colors ${l.active(isActive) ? 'text-cyan-400' : 'text-gray-200 hover:text-white hover:bg-white/5'}`}
+              className={({ isActive }) => `px-5 py-3 text-lg transition-colors ${
+                l.red ? (l.active(isActive) ? 'text-red-400' : 'text-red-500 hover:text-red-400 hover:bg-white/5') : l.active(isActive) ? 'text-cyan-400' : 'text-gray-200 hover:text-white hover:bg-white/5'
+              }`}
             >
               {l.label}
             </NavLink>

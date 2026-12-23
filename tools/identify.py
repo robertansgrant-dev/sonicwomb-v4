@@ -109,9 +109,9 @@ async def recognise(shazam, clip_file: str):
             break
         except Exception as e:  # network errors, rate limiting
             if attempt == len(RETRY_WAITS):
-                log(f"    Shazam request failed ({e}); counting this sample as no match")
+                log(f"    Shazam didn't answer ({short_error(e)}); counting this sample as no match")
                 return None
-            log(f"    Shazam request failed ({e}); retrying in {RETRY_WAITS[attempt]}s")
+            log(f"    Shazam didn't answer ({short_error(e)}); trying again in {RETRY_WAITS[attempt]}s")
             await asyncio.sleep(RETRY_WAITS[attempt])
     track = out.get("track")
     if not track or not track.get("title"):
@@ -227,6 +227,29 @@ def sonicwomb_source(url: str):
     fail(f"'{title}' on sonicwomb.com has no audio file")
 
 
+class QuietLogger:
+    """Keeps yt-dlp's own messages out of the window; failures still arrive as exceptions."""
+    def debug(self, msg):
+        pass
+
+    def info(self, msg):
+        pass
+
+    def warning(self, msg):
+        pass
+
+    def error(self, msg):
+        pass
+
+
+def short_error(e: Exception) -> str:
+    """First line of an error, without yt-dlp's 'ERROR: [site] id:' prefix, kept short."""
+    text = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
+    text = re.sub(r"^ERROR:\s*", "", text)
+    text = re.sub(r"^\[[^\]]+\]\s*([\w-]+:\s+)?", "", text)  # yt-dlp's "[site] id: " prefix
+    return text[:200]
+
+
 def download_source(url: str) -> Source:
     """Mixcloud, SoundCloud, YouTube and the like: download the audio with yt-dlp."""
     try:
@@ -235,21 +258,38 @@ def download_source(url: str) -> Source:
         fail("To identify a link from Mixcloud, SoundCloud or YouTube, install yt-dlp with:   pip install yt-dlp")
     temp_dir = tempfile.mkdtemp(prefix="sw_identify_")
     log(f"Downloading the audio from {url} (deleted again when done)...")
+    shown = [-1]
+
+    def progress(d):
+        # One short line, rewritten in place, and only when the whole percentage goes up
+        # (yt-dlp's own progress line is too long for the window and wraps on every update)
+        if d.get("status") != "downloading":
+            return
+        total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+        done = d.get("downloaded_bytes") or 0
+        pct = min(int(done * 100 / total), 99) if total else 0
+        if pct > shown[0]:  # yt-dlp revises its size estimate, so never step backwards
+            shown[0] = pct
+            sys.stderr.write(f"\r  Downloading: {pct}%  ({done / 1048576:.0f} MB)   ")
+            sys.stderr.flush()
+
     options = {
         "format": "bestaudio/best",
         "outtmpl": os.path.join(temp_dir, "audio.%(ext)s"),
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
-        "noprogress": False,
+        "noprogress": True,
+        "progress_hooks": [progress],
+        "logger": QuietLogger(),
     }
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
             info = ydl.extract_info(url, download=True)
     except Exception as e:
         shutil.rmtree(temp_dir, ignore_errors=True)
-        fail(f"Couldn't download {url}\n{e}")
-    log("")  # end yt-dlp's progress line
+        fail(f"\nCouldn't download {url}\n{short_error(e)}")
+    sys.stderr.write("\r  Downloaded.                              \n")
     files =[f for f in Path(temp_dir).iterdir() if f.is_file()]
     if not files:
         shutil.rmtree(temp_dir, ignore_errors=True)
@@ -364,11 +404,12 @@ def process(source: Source, every: int, clip: int):
     lines = [format_line(n, found) for n, (_, found) in enumerate(rows, 1)]
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    log("\nWhere each track was first heard:")
+    log("\nTracklist (with where each track was first heard):")
     for line, (start, _) in zip(lines, rows):
         log(f"  {clock(start)}  {line}")
-    log(f"\nSaved to {out_path}\n")
-    print("\n".join(lines))
+    log(f"\nSaved to {out_path}")
+    if not sys.stdout.isatty():
+        print("\n".join(lines))
     return out_path
 
 
@@ -403,6 +444,8 @@ def run(args) -> None:
 
 
 def main() -> None:
+    import warnings
+    warnings.filterwarnings("ignore")
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
         sys.stderr.reconfigure(encoding="utf-8")
