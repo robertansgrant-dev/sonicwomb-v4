@@ -19,7 +19,7 @@ type View =
 
 const ENERGY_COLOURS = ['', '#64748b', '#38bdf8', '#22d3ee', '#2dd4bf', '#4ade80', '#a3e635', '#facc15', '#fb923c', '#f87171', '#f472b6'];
 const VERDICT_COLOURS: Record<Verdict['tone'], string> = { easy: '#4ade80', nudge: '#fcd34d', clash: '#f87171', unknown: '#9ca3af' };
-const SMALL_BUTTON = 'text-xs text-gray-400 hover:text-cyan-400 transition-colors px-2 py-0.5 rounded border border-white/10 hover:border-cyan-400/50';
+const SMALL_BUTTON = 'text-center whitespace-nowrap text-xs text-gray-400 hover:text-cyan-400 transition-colors px-2 py-0.5 rounded border border-white/10 hover:border-cyan-400/50';
 
 function clock(s: number) {
   s = Math.max(0, Math.floor(s || 0));
@@ -38,7 +38,7 @@ function EnergyBadge({ e }: { e: number | null }) {
 function VerdictChip({ v, className = '' }: { v: Verdict; className?: string }) {
   const c = VERDICT_COLOURS[v.tone];
   return (
-    <span className={`shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full ${className}`} style={{ color: c, border: `1px solid ${c}40` }}>
+    <span className={`max-w-full text-[11px] sm:text-xs font-semibold px-2 py-0.5 rounded-full ${className}`} style={{ color: c, border: `1px solid ${c}40` }}>
       {v.text}
     </span>
   );
@@ -88,40 +88,45 @@ function Seek({ audio }: { audio: HTMLAudioElement }) {
   );
 }
 
-// One track as a thin row, like the mix cards: ▶, title and a summary line; click to open the details
+// One track per panel, tall enough for its cover: ▶ on the cover, title and details in the middle,
+// links on the right (below on phones). Everything shows at once, so nothing needs opening.
 function TrackRow(props: {
-  t: ExploreTrack; a?: TrackAnalysis; verdict?: Verdict; startOpen?: boolean; playing: boolean; keyOn: boolean; audio: HTMLAudioElement;
+  t: ExploreTrack; a?: TrackAnalysis; verdict?: Verdict; playing: boolean; keyOn: boolean; audio: HTMLAudioElement;
   onPlay: (t: ExploreTrack) => void; onDig?: (t: ExploreTrack) => void; onKey: (t: ExploreTrack) => void;
 }) {
   const { t, a, verdict, playing, keyOn, audio } = props;
-  const [open, setOpen] = useState(!!props.startOpen);
-  useEffect(() => { if (playing) setOpen(true); }, [playing]);
   const q = encodeURIComponent(`${t.artist} ${t.title}`);
   const accent = a?.energy ? ENERGY_COLOURS[a.energy] : '#22d3ee';
-  const detailsId = `explore-${t.id}-details`;
-
-  const onCardClick = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
-    if (window.getSelection()?.toString()) return;
-    setOpen((v) => !v);
-  };
+  const actions = (
+    <>
+      {props.onDig && <button type="button" onClick={() => props.onDig!(t)} className={SMALL_BUTTON}>Tracks like this ▸</button>}
+      {a?.key && (
+        <button type="button" onClick={() => props.onKey(t)} aria-pressed={keyOn} title={`Play a soft chord in ${a.key} to check the key by ear`}
+          className={`${SMALL_BUTTON} ${keyOn ? '!text-cyan-400 !border-cyan-400/60' : ''}`}>🎹 Key</button>
+      )}
+      <a href={t.link} target="_blank" rel="noopener noreferrer" className={SMALL_BUTTON}>Deezer</a>
+      <a href={`https://www.youtube.com/results?search_query=${q}`} target="_blank" rel="noopener noreferrer" className={SMALL_BUTTON}>YouTube</a>
+      <a href={`https://www.beatport.com/search?q=${q}`} target="_blank" rel="noopener noreferrer" className={SMALL_BUTTON}>Beatport</a>
+      <a href={`https://bandcamp.com/search?q=${q}`} target="_blank" rel="noopener noreferrer" className={SMALL_BUTTON}>Bandcamp</a>
+    </>
+  );
 
   return (
-    <article
-      className={`relative isolate glass rounded-xl overflow-hidden group cursor-pointer transition-shadow duration-700 ${playing ? 'playing-glow' : ''}`}
-      onClick={onCardClick}
-    >
+    <article className={`relative isolate glass rounded-xl overflow-hidden group transition-shadow duration-700 ${playing ? 'playing-glow' : ''}`}>
       {/* Energy accent bar (the mix cards use the genre colour here) */}
       <div className="h-0.5 w-full" style={{ background: `linear-gradient(90deg, ${accent}, transparent)` }} />
 
-      <div className="relative flex items-center gap-3 px-3 py-2.5">
-        <div className="flex-1 basis-0 flex justify-start">
+      <div className="flex items-center gap-3 p-2.5">
+        {/* Cover with the ▶ on it */}
+        <div className="relative shrink-0 h-20 w-20 sm:h-24 sm:w-24">
+          {t.cover ? <img src={t.cover} alt="" loading="lazy" className="h-full w-full rounded-lg object-cover" />
+            : <div className="h-full w-full rounded-lg bg-gradient-to-br from-cyan-900 to-fuchsia-900" />}
           <button
             type="button"
             onClick={() => props.onPlay(t)}
             aria-label={playing ? `Stop ${t.title}` : `Play a preview of ${t.title}`}
-            className={`shrink-0 h-9 w-9 rounded-full flex items-center justify-center border transition-colors ${
-              playing ? 'text-cyan-400 border-cyan-400/60 bg-cyan-400/10' : 'text-white border-white/20 hover:text-cyan-400 hover:border-cyan-400/60'
+            className={`absolute inset-0 m-auto h-9 w-9 rounded-full flex items-center justify-center border backdrop-blur-sm transition-colors ${
+              playing ? 'text-cyan-400 border-cyan-400/60 bg-black/60' : 'text-white border-white/30 bg-black/50 hover:text-cyan-400 hover:border-cyan-400/60'
             }`}
           >
             <svg viewBox="0 0 100 100" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true">
@@ -131,51 +136,32 @@ function TrackRow(props: {
           </button>
         </div>
 
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls={detailsId} className="min-w-0 text-center">
-          <span className={`block min-w-0 font-bold text-sm sm:text-base leading-tight line-clamp-2 sm:line-clamp-1 break-words transition-colors ${
-            playing ? 'text-cyan-400' : 'text-white group-hover:text-cyan-400'
-          }`}>
-            {t.title}
-          </span>
-          <span className="mt-0.5 flex flex-wrap items-center justify-center gap-x-2 text-xs text-gray-400 whitespace-nowrap">
-            <span className="shrink-0">{t.artist}</span>
+        <div className="min-w-0 flex-1 text-center">
+          <div className={`font-bold text-sm sm:text-base leading-tight line-clamp-2 break-words ${playing ? 'text-cyan-400' : 'text-white'}`}>{t.title}</div>
+          <div className="mt-0.5 flex flex-wrap items-center justify-center gap-x-2 text-xs text-gray-400">
+            <span>{t.artist}</span>
             <Facts a={a} />
-          </span>
-        </button>
-
-        <div className="flex-1 basis-0 flex items-center justify-end gap-3">
-          {verdict && <VerdictChip v={verdict} className="hidden md:inline" />}
-          <span className="shrink-0 text-gray-500 group-hover:text-cyan-400 transition-colors" aria-hidden="true">{open ? '▴' : '▾'}</span>
+          </div>
+          {(verdict || t.related_to) && (
+            <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+              {verdict && <VerdictChip v={verdict} />}
+              {t.related_to && (
+                <span className="text-[11px] text-fuchsia-300/90" title={t.related_to.join('\n')}>
+                  goes with {t.related_to.length} of its tracks
+                </span>
+              )}
+            </div>
+          )}
         </div>
+
+        {/* Links: beside the details on wide screens */}
+        <div className="hidden md:grid grid-cols-2 gap-1.5 shrink-0 w-64">{actions}</div>
       </div>
 
-      {playing && <Seek audio={audio} />}
+      {/* …and underneath on phones and tablets */}
+      <div className="md:hidden flex flex-wrap justify-center gap-1.5 px-2.5 pb-2.5">{actions}</div>
 
-      {open && (
-        <div id={detailsId} className="flex flex-col gap-2 px-3 pb-3 pt-2 border-t border-white/5">
-          <div className="flex items-start gap-3">
-            {t.cover && <img src={t.cover} alt="" loading="lazy" className="h-16 w-16 rounded object-cover shrink-0" />}
-            <div className="min-w-0 flex flex-col gap-1 text-xs text-gray-400">
-              {verdict && <span className="md:hidden"><VerdictChip v={verdict} /></span>}
-              {t.album && <span>Album: <span className="text-gray-300">{t.album}</span></span>}
-              {t.related_to && <span className="text-fuchsia-300/90">Goes with {t.related_to.length} of its tracks: {t.related_to.join(' · ')}</span>}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="ml-auto flex flex-wrap gap-2">
-              {props.onDig && <button type="button" onClick={() => props.onDig!(t)} className={SMALL_BUTTON}>Tracks like this ▸</button>}
-              {a?.key && (
-                <button type="button" onClick={() => props.onKey(t)} aria-pressed={keyOn} title={`Play a soft chord in ${a.key} to check the key by ear`}
-                  className={`${SMALL_BUTTON} ${keyOn ? '!text-cyan-400 !border-cyan-400/60' : ''}`}>🎹 Key</button>
-              )}
-              <a href={t.link} target="_blank" rel="noopener noreferrer" className={SMALL_BUTTON}>Deezer</a>
-              <a href={`https://www.youtube.com/results?search_query=${q}`} target="_blank" rel="noopener noreferrer" className={SMALL_BUTTON}>YouTube</a>
-              <a href={`https://www.beatport.com/search?q=${q}`} target="_blank" rel="noopener noreferrer" className={SMALL_BUTTON}>Beatport</a>
-              <a href={`https://bandcamp.com/search?q=${q}`} target="_blank" rel="noopener noreferrer" className={SMALL_BUTTON}>Bandcamp</a>
-            </div>
-          </div>
-        </div>
-      )}
+      {playing && <Seek audio={audio} />}
     </article>
   );
 }
@@ -307,7 +293,7 @@ export default function Explore({ currentMix }: Props) {
   }, [view, analysis, ref, sort, easyOnly, nearOnly]);
 
   const row = (t: ExploreTrack, opts: { seed?: boolean; verdict?: Verdict } = {}) => (
-    <TrackRow key={t.id} t={t} a={analysis[t.id]} verdict={opts.verdict} startOpen={opts.seed} audio={audio}
+    <TrackRow key={t.id} t={t} a={analysis[t.id]} verdict={opts.verdict} audio={audio}
       playing={playingId === t.id} keyOn={keyId === t.id} onPlay={play} onKey={toggleKey} onDig={opts.seed ? undefined : dig} />
   );
 
