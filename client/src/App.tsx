@@ -29,6 +29,11 @@ function Nav() {
 
   // Close the phone menu after navigating, or on Escape
   useEffect(() => setMenuOpen(false), [pathname]);
+  // Open each page at its top; otherwise it keeps the last page's scroll position and its top
+  // starts hidden under the nav and player. (Shared /mix/:id links then scroll to their card.)
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [pathname]);
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
