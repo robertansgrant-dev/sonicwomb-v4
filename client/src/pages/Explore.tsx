@@ -99,7 +99,7 @@ function TrackRow(props: {
   const accent = a?.energy ? ENERGY_COLOURS[a.energy] : '#22d3ee';
   const actions = (
     <>
-      {props.onDig && <button type="button" onClick={() => props.onDig!(t)} className={SMALL_BUTTON}>Tracks like this ▸</button>}
+      {props.onDig && <button type="button" onClick={() => props.onDig!(t)} className={SMALL_BUTTON} title="Find tracks that go with this one">Explore ▸</button>}
       {a?.key && (
         <button type="button" onClick={() => props.onKey(t)} aria-pressed={keyOn} title={`Play a soft chord in ${a.key} to check the key by ear`}
           className={`${SMALL_BUTTON} ${keyOn ? '!text-cyan-400 !border-cyan-400/60' : ''}`}>🎹 Key</button>
@@ -211,10 +211,21 @@ export default function Explore({ currentMix }: Props) {
   }, []);
 
   // What's shown follows the address (?mix=10 or ?track=123), so results can be shared and Back works
-  const mixParam = params.get('mix'), trackParam = params.get('track');
+  const mixParam = params.get('mix'), trackParam = params.get('track'), findParam = params.get('find');
   useEffect(() => {
     let cancelled = false;
-    if (mixParam) {
+    if (findParam && !mixParam && !trackParam) {
+      // From a mix's tracklist (?find=Artist - Title): look it up, then show what goes with it
+      setView(null);
+      setQuery(findParam);
+      setStatus({ text: `Looking up ${findParam}…` });
+      searchTracks(findParam.replace(/\s+[-–—]\s+/, ' ')).then((hits) => {
+        if (cancelled) return;
+        if (!hits.length) return setStatus({ text: `Deezer doesn't have "${findParam}". Try searching for just the artist.`, error: true });
+        setAlts(hits.slice(1));
+        setParams({ track: String(hits[0].id) }, { replace: true });
+      }).catch((e: Error) => !cancelled && setStatus({ text: e.message, error: true }));
+    } else if (mixParam) {
       const title = mixes.find((m) => m.id === Number(mixParam))?.title;
       setView(null);
       setStatus({ text: `Looking up ${title ? `the tracks in ${title}` : 'the tracks in that mix'} and what goes with them… (up to half a minute the first time)` });
@@ -241,7 +252,7 @@ export default function Explore({ currentMix }: Props) {
       setStatus({ text: '' });
     }
     return () => { cancelled = true; };
-  }, [mixParam, trackParam, analyseAll]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mixParam, trackParam, findParam, analyseAll]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const search = async (e?: React.FormEvent) => {
     e?.preventDefault();

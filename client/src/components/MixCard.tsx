@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { Mix } from '../types';
 import { shareSegment, KINDS, kindOf } from '../types';
 import { formatTime } from '../utils/waveform';
@@ -288,13 +289,23 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
               <h3 className="text-xs text-gray-400">Tracklist ({tracks.length})</h3>
               <ol className="mt-2 flex flex-col gap-0.5 text-xs text-gray-300 max-h-80 overflow-y-auto pr-1">
                 {tracks.map((t, i) => (
-                  <li key={t.id ?? i} className="flex gap-2">
+                  <li key={t.id ?? i} className="flex items-baseline gap-2">
                     <span className="w-5 shrink-0 text-right text-gray-500">{i + 1}</span>
-                    <span>
+                    <span className="min-w-0 flex-1">
                       {t.artist && <span className="text-white">{t.artist}</span>}
                       {t.artist && <span className="text-gray-500"> — </span>}
                       {t.title}
                     </span>
+                    {/* Explore: tracks that go with this one */}
+                    {!/^unknown$/i.test(t.title.trim()) && (
+                      <Link
+                        to={`/explore?find=${encodeURIComponent(t.artist ? `${t.artist} - ${t.title}` : t.title)}`}
+                        className="shrink-0 text-[11px] text-gray-400 hover:text-cyan-400 transition-colors px-1.5 py-px rounded border border-white/10 hover:border-cyan-400/50"
+                        title="Find tracks that go with this one"
+                      >
+                        Explore ▸
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ol>
