@@ -270,6 +270,7 @@ export default function AudioPlayer({ mix, onClose, onPlayStateChange }: Props) 
       {/* Signal line — shortened on the right */}
       <div className="relative flex-1 min-w-0 player-waveform" style={{ alignSelf: 'stretch', marginLeft: -20 }}>
         <canvas
+          id="player-waveform"
           ref={canvasRef}
           width={800}
           height={193}

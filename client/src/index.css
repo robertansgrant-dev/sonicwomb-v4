@@ -64,6 +64,12 @@
   100% { filter: hue-rotate(360deg) saturate(3) brightness(1.6); }
 }
 
+/* Aura round the card that's playing: cyan and magenta breathing in turn */
+@keyframes playing-glow {
+  0%, 100% { box-shadow: 0 0 14px 2px rgba(34, 211, 238, 0.6), 0 0 36px 8px rgba(217, 70, 239, 0.25); }
+  50%      { box-shadow: 0 0 22px 4px rgba(217, 70, 239, 0.65), 0 0 48px 12px rgba(34, 211, 238, 0.3); }
+}
+
 @keyframes offline-flash {
   0%, 49%   { opacity: 1; }
   50%, 100% { opacity: 0.2; }
@@ -94,12 +100,17 @@
     animation: offline-flash 1.2s step-end infinite;
   }
 
+  .playing-glow {
+    animation: playing-glow 3s ease-in-out infinite;
+  }
+
   /* Text that sits straight on the fractal background */
   .readable {
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 14px rgba(0, 0, 0, 0.85);
   }
   @media (prefers-reduced-motion: reduce) {
     .offline-flash { animation: none; }
+    .playing-glow { animation: none; box-shadow: 0 0 18px 3px rgba(34, 211, 238, 0.6); }
   }
 
   .input-field {

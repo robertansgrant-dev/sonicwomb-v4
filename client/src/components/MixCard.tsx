@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Mix } from '../types';
 import { shareSegment, KINDS, kindOf } from '../types';
 import { formatTime } from '../utils/waveform';
@@ -15,6 +15,80 @@ interface Props {
   liveSeconds?: number;
   highlighted?: boolean;
   showKind?: boolean;
+}
+
+// Copies the player's waveform canvas into the card every frame, so both move together
+function WaveMirror() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let raf = 0;
+    const draw = () => {
+      const dst = ref.current;
+      const src = document.getElementById('player-waveform') as HTMLCanvasElement | null;
+      const g = dst?.getContext('2d');
+      if (dst && g) {
+        const w = Math.round(dst.clientWidth * devicePixelRatio);
+        const h = Math.round(dst.clientHeight * devicePixelRatio);
+        if (dst.width !== w || dst.height !== h) { dst.width = w; dst.height = h; }
+        g.clearRect(0, 0, w, h);
+        if (src && src.width && src.height) g.drawImage(src, 0, 0, w, h);
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return <canvas ref={ref} aria-hidden="true" className="absolute inset-0 -z-10 w-full h-full pointer-events-none opacity-60" />;
+}
+
+// Seek bar for the playing card: drives the same <audio> element as the player's bar
+function CardSeek() {
+  const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  useEffect(() => {
+    // The player's <audio> may mount just after the card
+    let raf = 0;
+    const find = () => {
+      const a = document.querySelector('audio');
+      if (a) setAudio(a);
+      else raf = requestAnimationFrame(find);
+    };
+    find();
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  useEffect(() => {
+    if (!audio) return;
+    const update = () => {
+      setTime(audio.currentTime);
+      setDuration(isFinite(audio.duration) ? audio.duration : 0);
+    };
+    update();
+    const events = ['timeupdate', 'loadedmetadata', 'durationchange', 'seeked'];
+    events.forEach((e) => audio.addEventListener(e, update));
+    return () => events.forEach((e) => audio.removeEventListener(e, update));
+  }, [audio]);
+  if (!audio || !duration) return null;
+  return (
+    <div className="relative px-3 pb-2 flex items-center gap-2 text-[10px] tabular-nums text-gray-400" onClick={(e) => e.stopPropagation()}>
+      <span>{formatTime(time)}</span>
+      <input
+        type="range"
+        min={0}
+        max={duration}
+        step={0.5}
+        value={time}
+        onChange={(e) => {
+          const t = parseFloat(e.target.value);
+          audio.currentTime = t;
+          setTime(t);
+        }}
+        aria-label="Seek"
+        className="flex-1 min-w-0 accent-cyan-400 h-1 cursor-pointer"
+      />
+      <span>{formatTime(duration)}</span>
+    </div>
+  );
 }
 
 const GENRE_COLORS: Record<string, string> = {
@@ -96,8 +170,8 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
   return (
     <article
       id={`mix-${mix.id}`}
-      className={`relative glass rounded-xl overflow-hidden group cursor-pointer transition-shadow duration-700 ${
-        highlighted ? 'ring-2 ring-cyan-400 shadow-[0_0_30px_rgba(34,211,238,0.6)]' : ''
+      className={`relative isolate glass rounded-xl overflow-hidden group cursor-pointer transition-shadow duration-700 ${
+        isPlaying ? 'playing-glow' : highlighted ? 'ring-2 ring-cyan-400 shadow-[0_0_30px_rgba(34,211,238,0.6)]' : ''
       }`}
       onClick={handleCardClick}
     >
@@ -108,7 +182,9 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
       />
 
       {/* Compressed row: always shown. Equal-width sides keep the wording centred in the card */}
-      <div className="flex items-center gap-3 px-3 py-2.5">
+      <div className="relative flex items-center gap-3 px-3 py-2.5">
+        {/* The player's waveform, mirrored behind the row while this one plays */}
+        {isPlaying && <WaveMirror />}
         <div className="flex-1 basis-0 flex justify-start">
           <button
             type="button"
@@ -180,6 +256,9 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
           </span>
         </div>
       </div>
+
+      {/* Seek bar while playing (always visible, even with the card closed) */}
+      {isPlaying && <CardSeek />}
 
       {/* Details: shown when opened */}
       {expanded && (
