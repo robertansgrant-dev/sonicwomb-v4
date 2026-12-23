@@ -58,8 +58,11 @@ Options:
 04. Shpongle - Flute Fruit
 ```
 
-- The same track heard in several samples in a row becomes one line. A different match for a single sample in the middle of a track is treated as a mistake and left out.
-- **Unknown** means Shazam found nothing for at least a minute. A single miss is treated as a blend between two tracks and left out.
+- A track is only listed when Shazam names it in at least two samples (a minute or more). Names it gives only once are nearly always wrong guesses during a blend, so they're left out. A track that's only played briefly can be missed this way.
+- Versions of one track count as the same track ("Schmoov! - Destination" and "Schmoov - Destination (Beachtowel remix)"), and a short run of another name inside a track is left out.
+- After the first pass, every sample that disagrees with the ones around it is asked again, 8 seconds either side. If Shazam gives the same answer again it counts; a one-off wrong guess gets outvoted by the track really playing. This adds roughly 10–15 minutes to an hour-long mix.
+- **Unknown** means no track was found for at least 1.5 minutes.
+- Shazam sometimes knows a track by a different name (on one mix it called "Antarctica" "Return to Tunguska"), and some tracks it doesn't know at all. Check the list before pasting it.
 - The terminal also shows where in the mix each track was first heard, which helps when checking.
 
 Open the file, copy everything, then in Admin → edit the mix → **Paste from Mixcloud**, paste, and check the preview before adding.

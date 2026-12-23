@@ -12,9 +12,13 @@ first (deleted afterwards). Their tracklists are saved in your Downloads folder.
 With nothing given it asks, and offers a link you've just copied.
 
 Every --every seconds a --clip second sample is cut with ffmpeg and sent to Shazam.
-Consecutive samples of the same track become one row. A stretch with no match lasting
-at least two samples becomes an "Unknown" row; a single miss (usually a blend
-between two tracks) is ignored, as is a one-sample match in the middle of another track.
+A track only gets a row when Shazam names it in at least two samples (one-off names are
+usually wrong guesses during blends); versions of one track (remix names, "!", feat.) count
+as the same track, and a short run inside another track is ignored. A stretch of 1.5 minutes
+or more with no kept track becomes an "Unknown" row.
+After the main pass, any match that disagrees with the samples around it is asked again
+8 s either side; those answers count as extra samples, so repeated guesses are confirmed
+and one-off ones are outvoted (about 20-30% more requests).
 See tools/README.md.
 """
 
@@ -37,6 +41,8 @@ MIN_GAP_BETWEEN_REQUESTS = 20.0  # seconds; measured Dec 2026, Shazam lets ~3 re
 MAX_GAP_BETWEEN_REQUESTS = 60.0  # slowest pace when Shazam keeps refusing
 SLOW_REQUEST = 5.0  # a request taking longer than this was refused and retried by shazamio
 RETRY_WAITS = [15, 30, 60]  # seconds to wait before each retry after an error
+RECHECK_RUN = 2  # a match heard this many samples in a row or fewer, unlike its neighbours, is asked again
+RECHECK_OFFSETS = [-8, 8]  # seconds either side of a doubtful sample to ask Shazam again
 
 SONICWOMB_API = "https://sonicwomb-api.fly.dev/api"
 
@@ -119,6 +125,76 @@ async def recognise(shazam, clip_file: str):
     return (track.get("subtitle") or "").strip(), track["title"].strip()
 
 
+class Asker:
+    """Sends clips to Shazam at a pace it accepts, slowing down when it starts refusing."""
+    def __init__(self, shazam, path, clip: int, clip_file: str):
+        self.shazam, self.path, self.clip, self.clip_file = shazam, path, clip, clip_file
+        self.gap = MIN_GAP_BETWEEN_REQUESTS
+        self.last_request = 0.0
+
+    async def ask(self, start: float):
+        cut_clip(self.path, start, self.clip, self.clip_file)
+        wait = self.gap - (time.monotonic() - self.last_request)
+        if wait > 0:
+            await asyncio.sleep(wait)
+        self.last_request = time.monotonic()
+        found = await recognise(self.shazam, self.clip_file)
+        # Shazam rate-limits by refusing requests, which shazamio retries quietly; back off when that happens
+        if time.monotonic() - self.last_request > SLOW_REQUEST:
+            if self.gap < MAX_GAP_BETWEEN_REQUESTS:
+                self.gap = min(self.gap * 1.25, MAX_GAP_BETWEEN_REQUESTS)
+                log(f"    Shazam is slowing us down; now waiting {self.gap:.0f}s between samples")
+        else:
+            self.gap = max(self.gap * 0.98, MIN_GAP_BETWEEN_REQUESTS)
+        return found
+
+
+def describe(found) -> str:
+    return f"{found[0]} - {found[1]}" if found else "no match"
+
+
+def doubtful(samples):
+    """Indexes of matches that disagree with the samples either side of them: a one- or
+    two-sample run of a track that isn't heard just before or after. These get asked again."""
+    keys = [track_key(f) if f else None for _, f in samples]
+    out = []
+    i = 0
+    while i < len(keys):
+        j = i
+        while j + 1 < len(keys) and keys[j + 1] == keys[i]:
+            j += 1
+        if keys[i] and j - i < RECHECK_RUN:
+            # Neighbours, skipping misses (a match next to a miss isn't in doubt on its own)
+            before = next((k for k in reversed(keys[:i]) if k), None)
+            after = next((k for k in keys[j + 1:] if k), None)
+            if keys[i] != before and keys[i] != after and (before or after):
+                out.extend(range(i, j + 1))
+        i = j + 1
+    return out
+
+
+async def recheck(asker: Asker, samples, length: float):
+    """Asks Shazam again a little either side of each doubtful sample. Every answer is added
+    as an extra sample, so a guess Shazam repeats gains hits and a one-off guess is outvoted
+    by the track around it."""
+    todo = doubtful(samples)
+    if not todo:
+        return
+    log(f"\nChecking {len(todo)} doubtful samples again ({len(todo) * len(RECHECK_OFFSETS)} more requests)...")
+    extra = []
+    for n, i in enumerate(todo, 1):
+        start, first = samples[i]
+        answers = []
+        for offset in RECHECK_OFFSETS:
+            if 0 <= start + offset and start + offset + 5 < length:
+                found = await asker.ask(start + offset)
+                extra.append((start + offset, found))
+                answers.append(describe(found))
+        log(f"  [{n}/{len(todo)}] {clock(start)}  {describe(first)}  ->  again: {', '.join(answers)}")
+    samples.extend(extra)
+    samples.sort(key=lambda s: s[0])
+
+
 async def identify(path, name: str, every: int, clip: int):
     """Returns a list of (time in mix, (artist, title) or None), one per sample.
     path is a local file or a direct link to an audio file."""
@@ -131,30 +207,19 @@ async def identify(path, name: str, every: int, clip: int):
         starts.append(t)
         t += every
     minutes = len(starts) * (MIN_GAP_BETWEEN_REQUESTS + 1) / 60
-    log(f"{name}: {clock(length)} long, {len(starts)} samples (at least {minutes:.0f} min). Ctrl+C stops early and keeps what's found.")
+    log(f"{name}: {clock(length)} long, {len(starts)} samples (at least {minutes:.0f} min, plus a few re-checks). "
+        "Ctrl+C stops early and keeps what's found.")
 
     clip_file = os.path.join(tempfile.gettempdir(), f"sw_identify_{os.getpid()}.wav")
     samples = []
-    last_request = 0.0
-    gap = MIN_GAP_BETWEEN_REQUESTS
     try:
         async with Shazam() as shazam:
+            asker = Asker(shazam, path, clip, clip_file)
             for i, start in enumerate(starts, 1):
-                cut_clip(path, start, clip, clip_file)
-                wait = gap - (time.monotonic() - last_request)
-                if wait > 0:
-                    await asyncio.sleep(wait)
-                last_request = time.monotonic()
-                found = await recognise(shazam, clip_file)
+                found = await asker.ask(start)
                 samples.append((start, found))
-                log(f"  [{i}/{len(starts)}] {clock(start)}  " + (f"{found[0]} - {found[1]}" if found else "no match"))
-                # Shazam rate-limits by refusing requests, which shazamio retries quietly; back off when that happens
-                if time.monotonic() - last_request > SLOW_REQUEST:
-                    if gap < MAX_GAP_BETWEEN_REQUESTS:
-                        gap = min(gap * 1.25, MAX_GAP_BETWEEN_REQUESTS)
-                        log(f"    Shazam is slowing us down; now waiting {gap:.0f}s between samples")
-                else:
-                    gap = max(gap * 0.98, MIN_GAP_BETWEEN_REQUESTS)
+                log(f"  [{i}/{len(starts)}] {clock(start)}  {describe(found)}")
+            await recheck(asker, samples, length)
     except (KeyboardInterrupt, asyncio.CancelledError):
         global stopped_early
         stopped_early = True
@@ -333,40 +398,89 @@ def ask_for_mix() -> str:
     return answer or link or ""
 
 
-def same(a, b) -> bool:
-    return a is not None and b is not None and (a[0].lower(), a[1].lower()) == (b[0].lower(), b[1].lower())
+MIN_HITS = 2  # a track Shazam names only once is almost always a wrong guess, so it's left out
+SPLIT_AFTER = 120  # seconds: hits of one track further apart than this are counted apart
+UNKNOWN_AFTER = 90  # seconds with no kept track before an Unknown row is added
 
 
-def build_tracklist(samples):
-    """Collapses samples into rows: [(start time, (artist, title) or None)]."""
-    # Runs of consecutive samples with the same result: [start, result, sample count]
-    runs = []
-    for start, found in samples:
-        if runs and (same(runs[-1][1], found) or (runs[-1][1] is None and found is None)):
-            runs[-1][2] += 1
-        else:
-            runs.append([start, found, 1])
+def track_key(found):
+    """Loose identity for a track, so versions and spellings of one track count as the same:
+    'Schmoov! - Destination (Beachtowel remix)' and 'Schmoov - Destination' match."""
+    artist, title = found
+    title = re.sub(r"[(\[].*?[)\]]", "", title.lower())  # (Remix), [feat. x], (Extended Mix)
+    title = re.split(r"\s+-\s+|\s+feat\.?\s|\s+ft\.?\s", title)[0]  # ' - Single', ' - Radio Edit'
+    artist = re.split(r",|&|\s+feat\.?\s|\s+ft\.?\s|\s+x\s|\s+and\s", artist.lower())[0]
+    clean = lambda s: re.sub(r"[^\w]", "", s)
+    return clean(artist), clean(title) or clean(found[1].lower())
 
-    # Drop no-match runs that are a single sample (a blend) or sit inside one track (a breakdown),
-    # and single-sample matches inside one track (a mistaken match)
-    kept = []
-    for i, run in enumerate(runs):
-        before = runs[i - 1][1] if i > 0 else None
-        after = runs[i + 1][1] if i + 1 < len(runs) else None
-        inside_one_track = same(before, after)
-        if run[1] is None and (run[2] < 2 or inside_one_track):
-            continue
-        if run[2] < 2 and inside_one_track:
-            continue
-        kept.append(run)
 
-    # Dropping gaps can leave the same track twice in a row; merge those
+def build_tracklist(samples, every: int = 30):
+    """Turns samples into rows: [(start time, (artist, title) or None)].
+
+    Shazam often names a wrong track for one sample (in a blend, a breakdown, or a loop that
+    sounds like something else), so a track only counts when it's heard at least MIN_HITS
+    times; a short run that sits inside another track is left out too. Long stretches with
+    no kept track become Unknown rows."""
+    # Each track's hits (sample indexes), split into separate plays when far apart
+    hits = {}
+    for i, (_, found) in enumerate(samples):
+        if found:
+            hits.setdefault(track_key(found), []).append(i)
+    spans = []  # [first, last, hit count, key]
+    for key, idx in hits.items():
+        group = [idx[0]]
+        for i in idx[1:]:
+            if samples[i][0] - samples[group[-1]][0] > SPLIT_AFTER:
+                spans.append([group[0], group[-1], len(group), key])
+                group = []
+            group.append(i)
+        spans.append([group[0], group[-1], len(group), key])
+
+    spans = [s for s in spans if s[2] >= MIN_HITS]
+    # A short run inside a longer track (heard before and after it) is Shazam flipping, not a track
+    spans = [s for s in spans
+             if not any(o is not s and o[0] < s[0] and o[1] > s[1] and o[2] > s[2] and s[2] <= 3
+                        for o in spans)]
+    spans.sort()
+
+    # The name shown is the one Shazam gave most often for that play
     rows = []
-    for start, found, _ in kept:
-        if rows and same(rows[-1][1], found):
+    for first, last, _, key in spans:
+        names = [samples[i][1] for i in range(first, last + 1)
+                 if samples[i][1] and track_key(samples[i][1]) == key]
+        rows.append((first, max(set(names), key=names.count)))
+
+    # Unknown rows for long stretches that no kept track covers
+    covered = [False] * len(samples)
+    for first, last, _, _ in spans:
+        for i in range(first, last + 1):
+            covered[i] = True
+    i = 0
+    while i < len(samples):
+        if covered[i]:
+            i += 1
             continue
-        rows.append((start, found))
-    return rows
+        j = i
+        while j < len(samples) and not covered[j]:
+            j += 1
+        # Re-checks add samples closer together than `every`, so measure time, not samples
+        end = samples[j][0] if j < len(samples) else samples[-1][0] + every
+        if end - samples[i][0] >= UNKNOWN_AFTER:
+            rows.append((i, None))
+        i = j
+    rows.sort(key=lambda r: r[0])
+
+    # One track split by a breakdown (or by a gap that became Unknown) is one row
+    merged = []
+    for row in rows:
+        if merged and row[1] and merged[-1][1] and track_key(merged[-1][1]) == track_key(row[1]):
+            continue
+        if (len(merged) >= 2 and row[1] and merged[-1][1] is None and merged[-2][1]
+                and track_key(merged[-2][1]) == track_key(row[1])):
+            merged.pop()
+            continue
+        merged.append(row)
+    return [(samples[i][0], found) for i, found in merged]
 
 
 def format_line(number: int, found) -> str:
@@ -393,7 +507,7 @@ def process(source: Source, every: int, clip: int):
     finally:
         if source.temp_dir:
             shutil.rmtree(source.temp_dir, ignore_errors=True)
-    rows = build_tracklist(samples)
+    rows = build_tracklist(samples, every)
     out_path = source.out_path
 
     if not any(found for _, found in rows):
