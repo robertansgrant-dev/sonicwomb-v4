@@ -22,6 +22,19 @@ const ENERGY_COLOURS = ['', '#64748b', '#38bdf8', '#22d3ee', '#2dd4bf', '#4ade80
 const VERDICT_COLOURS: Record<Verdict['tone'], string> = { easy: '#4ade80', nudge: '#fcd34d', clash: '#f87171', unknown: '#9ca3af' };
 const SMALL_BUTTON = 'text-center whitespace-nowrap text-xs text-gray-400 hover:text-cyan-400 transition-colors px-2 py-0.5 rounded border border-white/10 hover:border-cyan-400/50';
 
+// Camelot codes: wheel order (1A, 1B, 2A…) and steps apart (same = 0; next number or A↔B = 1)
+function camelotParts(c: string | null | undefined): [number, number] | null {
+  const m = /^(\d+)([AB])$/.exec(c || '');
+  return m ? [Number(m[1]), m[2] === 'B' ? 1 : 0] : null;
+}
+const camelotOrder = (c: string | null | undefined) => { const p = camelotParts(c); return p ? p[0] * 2 + p[1] : 999; };
+function camelotSteps(a: string | null | undefined, b: string | null | undefined): number | null {
+  const x = camelotParts(a), y = camelotParts(b);
+  if (!x || !y) return null;
+  const d = Math.abs(x[0] - y[0]);
+  return Math.min(d, 12 - d) + (x[1] === y[1] ? 0 : 1);
+}
+
 function clock(s: number) {
   s = Math.max(0, Math.floor(s || 0));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -317,6 +330,12 @@ export default function Explore({ currentMix }: Props) {
       votes: (x) => -(x.t.related_to?.length ?? 0) * 1000 + x.i,
       bpm: (x) => analysis[x.t.id]?.bpm ?? 999,
       energy: (x) => analysis[x.t.id]?.energy ?? 99,
+      // Nearest key to the track it's mixing after first, then round the wheel (plain wheel order without one)
+      key: (x) => {
+        const c = analysis[x.t.id]?.camelot;
+        if (!c) return 1e7 + x.i;
+        return (camelotSteps(c, ref?.camelot) ?? 0) * 1e5 + camelotOrder(c) * 100 + x.i;
+      },
       deezer: (x) => x.i,
     };
     return list
@@ -349,10 +368,6 @@ export default function Explore({ currentMix }: Props) {
   }, [lovedParam, loved.list]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lovedShown = useMemo(() => {
-    const camelotOrder = (c: string | null | undefined) => {
-      const m = /^(\d+)([AB])$/.exec(c || '');
-      return m ? Number(m[1]) * 2 + (m[2] === 'B' ? 1 : 0) : 999;
-    };
     const by: Record<string, (l: (typeof loved.list)[number]) => number> = {
       added: (l) => -l.added,
       bpm: (l) => (l.track && analysis[l.track.id]?.bpm) || 999,
@@ -474,6 +489,7 @@ export default function Explore({ currentMix }: Props) {
                 <select value={sort} onChange={(e) => setSort(e.target.value)} className="input-field w-48" aria-label="Sort">
                   <option value="mix">Best to mix in</option>
                   {view.kind === 'mix' && <option value="votes">Most related</option>}
+                  <option value="key">Key</option>
                   <option value="bpm">BPM</option>
                   <option value="energy">Energy</option>
                   <option value="deezer">Deezer's order</option>
