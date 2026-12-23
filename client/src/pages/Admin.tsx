@@ -12,7 +12,8 @@ import { playerPadding } from '../utils/layout';
 
 const TOKEN_KEY = 'sw_token';
 
-export default function Admin() {
+// sitePlaying: what the site-wide player (started on another page) is playing, if anything
+export default function Admin({ sitePlaying = null }: { sitePlaying?: Mix | null }) {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -171,7 +172,7 @@ export default function Admin() {
 
   return (
     <div className="min-h-screen text-white">
-      <div className="px-3 pt-20 pb-64" style={playerPadding(currentMix)}>
+      <div className="px-3 pt-20 pb-64" style={playerPadding(currentMix ?? sitePlaying)}>
         <div className="flex items-center justify-between mb-8">
           <h1 className="text-3xl font-black text-cyan-400">Admin Panel</h1>
           <div className="flex items-center gap-2">

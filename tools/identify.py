@@ -3,8 +3,13 @@
 Identify the tracks in a DJ mix with Shazam (via shazamio) and write a tracklist
 that pastes straight into the SonicWomb admin tracklist box ("01. Artist - Track").
 
-Usage:  python tools/identify.py path\\to\\mix.mp3 [more mixes...] [--every 30] [--clip 12]
+Usage:  python tools/identify.py path\\to\\mix.mp3 [more mixes or links...] [--every 30] [--clip 12]
         or drop mixes onto the "Identify tracks" desktop shortcut (runs with --pause)
+
+A link works too: a sonicwomb.com share link (/mix/12) is read straight from the site;
+Mixcloud, SoundCloud, YouTube and other links are downloaded with yt-dlp to a temp folder
+first (deleted afterwards). Their tracklists are saved in your Downloads folder.
+With nothing given it asks, and offers a link you've just copied.
 
 Every --every seconds a --clip second sample is cut with ffmpeg and sent to Shazam.
 Consecutive samples of the same track become one row. A stretch with no match lasting
@@ -15,18 +20,25 @@ See tools/README.md.
 
 import argparse
 import asyncio
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 
 MIN_GAP_BETWEEN_REQUESTS = 20.0  # seconds; measured Dec 2026, Shazam lets ~3 requests a minute through
 MAX_GAP_BETWEEN_REQUESTS = 60.0  # slowest pace when Shazam keeps refusing
 SLOW_REQUEST = 5.0  # a request taking longer than this was refused and retried by shazamio
 RETRY_WAITS = [15, 30, 60]  # seconds to wait before each retry after an error
+
+SONICWOMB_API = "https://sonicwomb-api.fly.dev/api"
 
 stopped_early = False  # set by Ctrl+C; skips any remaining mixes
 
@@ -69,7 +81,7 @@ def clock(seconds: float) -> str:
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
 
-def audio_length(path: Path) -> float:
+def audio_length(path) -> float:
     result = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
         capture_output=True, text=True,
@@ -80,7 +92,7 @@ def audio_length(path: Path) -> float:
         fail(f"ffmpeg couldn't read '{path}'. Is it an audio file?\n{result.stderr.strip()}")
 
 
-def cut_clip(path: Path, start: float, length: int, clip_file: str) -> None:
+def cut_clip(path, start: float, length: int, clip_file: str) -> None:
     # Mono 16 kHz is all Shazam needs; -ss before -i seeks quickly
     subprocess.run(
         ["ffmpeg", "-v", "error", "-y", "-ss", str(start), "-t", str(length),
@@ -107,8 +119,9 @@ async def recognise(shazam, clip_file: str):
     return (track.get("subtitle") or "").strip(), track["title"].strip()
 
 
-async def identify(path: Path, every: int, clip: int):
-    """Returns a list of (time in mix, (artist, title) or None), one per sample."""
+async def identify(path, name: str, every: int, clip: int):
+    """Returns a list of (time in mix, (artist, title) or None), one per sample.
+    path is a local file or a direct link to an audio file."""
     from shazamio import Shazam
 
     length = audio_length(path)
@@ -118,7 +131,7 @@ async def identify(path: Path, every: int, clip: int):
         starts.append(t)
         t += every
     minutes = len(starts) * (MIN_GAP_BETWEEN_REQUESTS + 1) / 60
-    log(f"{path.name}: {clock(length)} long, {len(starts)} samples (at least {minutes:.0f} min). Ctrl+C stops early and keeps what's found.")
+    log(f"{name}: {clock(length)} long, {len(starts)} samples (at least {minutes:.0f} min). Ctrl+C stops early and keeps what's found.")
 
     clip_file = os.path.join(tempfile.gettempdir(), f"sw_identify_{os.getpid()}.wav")
     samples = []
@@ -150,6 +163,134 @@ async def identify(path: Path, every: int, clip: int):
         if os.path.exists(clip_file):
             os.remove(clip_file)
     return samples
+
+
+@dataclass
+class Source:
+    """Something to identify: where ffmpeg reads the audio, and where the tracklist goes."""
+    audio: object  # Path, or a direct link ffmpeg can read
+    name: str  # shown in the log
+    out_path: Path
+    temp_dir: str | None = None  # downloaded audio, deleted when done
+
+
+def is_link(text: str) -> bool:
+    return bool(re.match(r"https?://", text.strip().strip('"'), re.I))
+
+
+def downloads_folder() -> Path:
+    folder = Path.home() / "Downloads"
+    return folder if folder.is_dir() else Path.home()
+
+
+def safe_name(title: str) -> str:
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", title).strip(" .")
+    return name[:120] or "mix"
+
+
+def link_from_url_file(path: Path) -> str | None:
+    # A link dragged from the browser onto the desktop becomes a .url file
+    if path.suffix.lower() != ".url":
+        return None
+    for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        if line.lower().startswith("url="):
+            return line[4:].strip()
+    return None
+
+
+def fetch_json(url: str):
+    request = urllib.request.Request(url, headers={"User-Agent": "sonicwomb-identify"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response)
+
+
+def sonicwomb_source(url: str):
+    """A sonicwomb.com share link: a Source reading the audio file straight from the site,
+    or a YouTube link for video items. None if it isn't a sonicwomb item link."""
+    m = re.match(r"https?://(?:www\.)?sonicwomb\.com/(?:mix|track|field|video)/(\d+)", url.strip(), re.I)
+    if not m:
+        return None
+    item_id = int(m.group(1))
+    try:
+        items = fetch_json(f"{SONICWOMB_API}/mixes")
+    except Exception as e:
+        fail(f"Couldn't reach sonicwomb.com to look up {url}\n{e}")
+    item = next((i for i in items if i.get("id") == item_id), None)
+    if not item:
+        fail(f"No item {item_id} on sonicwomb.com ({url})")
+    title = item.get("title") or f"item {item_id}"
+    if item.get("filename"):
+        audio = f"{SONICWOMB_API}/audio/{urllib.parse.quote(item['filename'])}"
+        return Source(audio, title, downloads_folder() / f"{safe_name(title)}_tracklist.txt")
+    if item.get("youtube_id"):
+        return f"https://www.youtube.com/watch?v={item['youtube_id']}"
+    fail(f"'{title}' on sonicwomb.com has no audio file")
+
+
+def download_source(url: str) -> Source:
+    """Mixcloud, SoundCloud, YouTube and the like: download the audio with yt-dlp."""
+    try:
+        import yt_dlp
+    except ImportError:
+        fail("To identify a link from Mixcloud, SoundCloud or YouTube, install yt-dlp with:   pip install yt-dlp")
+    temp_dir = tempfile.mkdtemp(prefix="sw_identify_")
+    log(f"Downloading the audio from {url} (deleted again when done)...")
+    options = {
+        "format": "bestaudio/best",
+        "outtmpl": os.path.join(temp_dir, "audio.%(ext)s"),
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": False,
+    }
+    try:
+        with yt_dlp.YoutubeDL(options) as ydl:
+            info = ydl.extract_info(url, download=True)
+    except Exception as e:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        fail(f"Couldn't download {url}\n{e}")
+    log("")  # end yt-dlp's progress line
+    files =[f for f in Path(temp_dir).iterdir() if f.is_file()]
+    if not files:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        fail(f"Nothing was downloaded from {url}")
+    title = (info or {}).get("title") or "mix"
+    return Source(max(files, key=lambda f: f.stat().st_size), title,
+                  downloads_folder() / f"{safe_name(title)}_tracklist.txt", temp_dir)
+
+
+def resolve(text: str) -> Source:
+    """Turns a file path, a .url shortcut or a link into a Source."""
+    text = text.strip().strip('"')
+    if not is_link(text):
+        path = Path(text).expanduser()
+        if not path.is_file():
+            fail(f"File not found: {path}")
+        link = link_from_url_file(path)
+        if not link:
+            return Source(path, path.name, path.with_name(f"{path.stem}_tracklist.txt"))
+        text = link
+    found = sonicwomb_source(text)
+    if isinstance(found, Source):
+        log(f"Reading '{found.name}' straight from sonicwomb.com")
+        return found
+    return download_source(found or text)
+
+
+def clipboard_link() -> str | None:
+    result = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"],
+                            capture_output=True, text=True, encoding="utf-8", errors="ignore")
+    text = (result.stdout or "").strip()
+    return text if is_link(text) and "\n" not in text else None
+
+
+def ask_for_mix() -> str:
+    link = clipboard_link()
+    print("Drag a mix file into this window, or paste a link (right-click or Ctrl+V), then press Enter.")
+    if link:
+        print(f"Or just press Enter to use the link you copied:\n  {link}")
+    answer = input("> ").strip().strip('"')
+    return answer or link or ""
 
 
 def same(a, b) -> bool:
@@ -205,11 +346,15 @@ def copy_to_clipboard(path: Path) -> bool:
     return result.returncode == 0
 
 
-def process(path: Path, every: int, clip: int):
+def process(source: Source, every: int, clip: int):
     """Identifies one mix and writes its tracklist file. Returns the file, or None if nothing was recognised."""
-    samples = asyncio.run(identify(path, every, clip))
+    try:
+        samples = asyncio.run(identify(source.audio, source.name, every, clip))
+    finally:
+        if source.temp_dir:
+            shutil.rmtree(source.temp_dir, ignore_errors=True)
     rows = build_tracklist(samples)
-    out_path = path.with_name(f"{path.stem}_tracklist.txt")
+    out_path = source.out_path
 
     if not any(found for _, found in rows):
         out_path.write_text("", encoding="utf-8")
@@ -232,17 +377,19 @@ def run(args) -> None:
     if args.every < 5 or args.clip < 5:
         fail("--every and --clip must be at least 5 seconds")
 
-    names = args.files or [input("Path to the mix: ").strip().strip('"')]
-    paths = [Path(name).expanduser() for name in names]
-    for path in paths:
-        if not path.is_file():
-            fail(f"File not found: {path}")
+    names = args.files or [ask_for_mix()]
+    if not names[0]:
+        fail("No mix given.")
+    # Check files exist before starting; links are looked up (or downloaded) one at a time
+    for name in names:
+        if not is_link(name) and not Path(name.strip('"')).expanduser().is_file():
+            fail(f"File not found: {name}")
 
     saved = []
-    for i, path in enumerate(paths, 1):
-        if len(paths) > 1:
-            log(f"\n=== Mix {i} of {len(paths)} ===")
-        out_path = process(path, args.every, args.clip)
+    for i, name in enumerate(names, 1):
+        if len(names) > 1:
+            log(f"\n=== Mix {i} of {len(names)} ===")
+        out_path = process(resolve(name), args.every, args.clip)
         if out_path:
             saved.append(out_path)
         if stopped_early:
@@ -252,7 +399,7 @@ def run(args) -> None:
         log(f"\nCopied the tracklist for {saved[-1].name.removesuffix('_tracklist.txt')} to the clipboard.")
         log("In Admin, edit the mix, click Paste from Mixcloud and press Ctrl+V.")
     if len(saved) > 1:
-        log("The other tracklists are saved as *_tracklist.txt next to each mix.")
+        log("The other tracklists are saved as *_tracklist.txt next to each mix (for links: in Downloads).")
 
 
 def main() -> None:
@@ -261,7 +408,7 @@ def main() -> None:
         sys.stderr.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description="Identify the tracks in a DJ mix with Shazam.")
-    parser.add_argument("files", nargs="*", help="audio files (mp3, m4a, wav, flac, ogg, ...)")
+    parser.add_argument("files", nargs="*", help="audio files (mp3, m4a, wav, flac, ogg, ...) or links")
     parser.add_argument("--every", type=int, default=30, help="seconds between samples (default 30)")
     parser.add_argument("--clip", type=int, default=12, help="length of each sample in seconds (default 12)")
     parser.add_argument("--pause", action="store_true", help="wait for Enter before closing (used by the desktop shortcut)")

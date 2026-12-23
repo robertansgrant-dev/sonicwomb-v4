@@ -176,7 +176,7 @@ export default function App() {
           <Route key={`${k}-item`} path={`/${KINDS[k].segment}/:mixId`} element={<Library kind={k} currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />,
         ])}
         <Route path="/Just_Fractals" element={<Home currentMix={currentMix} onPlay={handlePlay} />} />
-        <Route path="/admin" element={<Admin />} />
+        <Route path="/admin" element={<Admin sitePlaying={currentMix} />} />
       </Routes>
       {currentMix && <MediaPlayer key={currentMix.id} mix={currentMix} onClose={handleClose} onPlayStateChange={setIsPlayerPlaying} />}
     </BrowserRouter>
