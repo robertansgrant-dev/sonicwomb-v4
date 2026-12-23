@@ -45,6 +45,16 @@ async function deezer(path, params = {}) {
   throw new Error('Deezer is busy; try again in a minute');
 }
 
+// A list from Deezer; "no data" (some artists have no radio, related artists or top tracks) is an empty list
+async function deezerList(path, params) {
+  try {
+    return (await deezer(path, params)).data || [];
+  } catch (e) {
+    if (/no data/i.test(e.message)) return [];
+    throw e;
+  }
+}
+
 function trackInfo(t) {
   return {
     id: t.id,
@@ -59,9 +69,20 @@ function trackInfo(t) {
 
 const norm = (s) => (s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
 
-// The best Deezer match for "artist" + "title"; when an artist is given, the hit's artist must share a word with it
+// A tracklist title without notes: "Solstice ( i think ) from Hallucinogen in DUB" → "Solstice",
+// "Little Fluffy Clouds/Earth from Adventures…" → "Little Fluffy Clouds"
+const plainTitle = (title) => title.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').split(/\s+from\s+|\s*\/\s*/i)[0].replace(/\s+/g, ' ').trim();
+
+// The best Deezer match for "artist" + "title"; when an artist is given, the hit's artist must share a word with it.
+// If the title as written finds nothing, try again without its notes
 async function findTrack(artist, title) {
-  const hits = (await deezer('search', { q: `${artist || ''} ${title}`.trim(), limit: 5 })).data || [];
+  const found = await findExact(artist, title);
+  const plain = plainTitle(title);
+  return found || (plain && plain !== title ? findExact(artist, plain) : null);
+}
+
+async function findExact(artist, title) {
+  const hits = await deezerList('search', { q: `${artist || ''} ${title}`.trim(), limit: 5 });
   if (!artist) return hits[0] ? trackInfo(hits[0]) : null;
   const want = new Set(norm(artist).split(' ').filter((w) => w.length > 1));
   const joined = norm(artist).replace(/ /g, '');
@@ -83,9 +104,9 @@ async function suggestions(seed, relatedArtists = 10, perArtist = 2) {
     seen.add(info.id); seen.add(name);
     found.push(info);
   };
-  ((await deezer(`artist/${seed.artist_id}/radio`, { limit: 25 })).data || []).forEach(add);
-  const related = (await deezer(`artist/${seed.artist_id}/related`, { limit: relatedArtists })).data || [];
-  for (const a of related) ((await deezer(`artist/${a.id}/top`, { limit: perArtist })).data || []).forEach(add);
+  (await deezerList(`artist/${seed.artist_id}/radio`, { limit: 25 })).forEach(add);
+  const related = await deezerList(`artist/${seed.artist_id}/related`, { limit: relatedArtists });
+  for (const a of related) (await deezerList(`artist/${a.id}/top`, { limit: perArtist })).forEach(add);
   // Mostly other artists: the radio leans on the seed's own artist
   const others = found.filter((t) => t.artist_id !== seed.artist_id);
   return [...others, ...found.filter((t) => t.artist_id === seed.artist_id).slice(0, 5)].slice(0, 30);
@@ -117,7 +138,7 @@ const handle = (fn) => async (req, res) => {
 router.get('/search', handle(async (req) => {
   const q = String(req.query.q || '').trim().slice(0, 200);
   if (!q) return [];
-  return cached(`search:${norm(q)}`, async () => ((await deezer('search', { q, limit: 8 })).data || []).map(trackInfo));
+  return cached(`search:${norm(q)}`, async () => (await deezerList('search', { q, limit: 8 })).map(trackInfo));
 }));
 
 // GET /api/explore/related/:id  → { seed, suggestions }
