@@ -5,6 +5,8 @@ const helmet = require('helmet');
 const path = require('path');
 const { execSync } = require('child_process');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+const loginLimit = require('./middleware/loginLimit');
 
 const mixesRouter = require('./routes/mixes');
 const uploadRouter = require('./routes/upload');
@@ -74,12 +76,29 @@ app.get('/api/admin/disk', (req, res) => {
   }
 });
 
-// Admin login
+// Same-length comparison that takes the same time whatever the password, so timing gives nothing away
+function passwordMatches(given) {
+  const a = crypto.createHash('sha256').update(String(given)).digest();
+  const b = crypto.createHash('sha256').update(ADMIN_PASSWORD).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+// Admin login: 3 wrong passwords from one address locks it out for 15 minutes
 app.post('/api/admin/login', (req, res) => {
+  const ip = loginLimit.clientIp(req);
+  const minutes = loginLimit.lockedFor(ip);
+  if (minutes) {
+    return res.status(429).json({ error: `Too many wrong passwords. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.` });
+  }
   const { password } = req.body;
-  if (!password || password !== ADMIN_PASSWORD) {
+  if (!password || !passwordMatches(password)) {
+    if (loginLimit.recordFail(ip)) {
+      console.warn(`[login] ${loginLimit.MAX_FAILS} wrong admin passwords from ${ip}; locked for ${loginLimit.LOCK_MINUTES} min`);
+      return res.status(429).json({ error: `Too many wrong passwords. Try again in ${loginLimit.LOCK_MINUTES} minutes.` });
+    }
     return res.status(401).json({ error: 'Invalid password' });
   }
+  loginLimit.recordSuccess(ip);
   const token = jwt.sign({ role: 'admin' }, SECRET_KEY, { expiresIn: '24h' });
   res.json({ token });
 });

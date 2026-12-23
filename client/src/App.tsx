@@ -6,7 +6,7 @@ import Home from './pages/Home';
 import Library from './pages/Library';
 import Landing from './pages/Landing';
 import Admin from './pages/Admin';
-import { incrementPlayCount } from './utils/api';
+import { incrementPlayCount, isLoggedIn, AUTH_EVENT } from './utils/api';
 import type { Mix } from './types';
 import { KINDS, KIND_ORDER } from './types';
 import { PLAYER_AT_TOP, PLAYER_HEIGHT, audioStripOpen } from './utils/layout';
@@ -15,6 +15,19 @@ function Nav() {
   const { pathname } = useLocation();
   const navRef = useRef<HTMLElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(isLoggedIn);
+
+  // Re-check on navigation (the login expires after 24h), on login/logout, and in other tabs
+  useEffect(() => setLoggedIn(isLoggedIn()), [pathname]);
+  useEffect(() => {
+    const update = () => setLoggedIn(isLoggedIn());
+    window.addEventListener(AUTH_EVENT, update);
+    window.addEventListener('storage', update);
+    return () => {
+      window.removeEventListener(AUTH_EVENT, update);
+      window.removeEventListener('storage', update);
+    };
+  }, []);
 
   // Publish the nav's height as --nav-h so the player can sit directly beneath it
   useLayoutEffect(() => {
@@ -49,7 +62,8 @@ function Nav() {
       end: true,
     })),
     { to: '/Just_Fractals', label: 'Fractals', active: (isActive: boolean) => isActive, end: false },
-    { to: '/admin', label: 'Admin', active: (isActive: boolean) => isActive, end: false },
+    // Only on devices where Robbie is logged in; anyone else gets to /admin by typing it
+    ...(loggedIn ? [{ to: '/admin', label: 'Admin', active: (isActive: boolean) => isActive, end: false }] : []),
   ];
 
   return (

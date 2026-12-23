@@ -6,6 +6,21 @@ function getToken(): string | null {
   return localStorage.getItem('sw_token');
 }
 
+// True while a saved admin login hasn't expired (the token's own expiry time; the server still checks it)
+export function isLoggedIn(): boolean {
+  const token = getToken();
+  if (!token) return false;
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof payload.exp !== 'number' || payload.exp * 1000 > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+// Fired on login and logout so the menu can show or hide its Admin link straight away
+export const AUTH_EVENT = 'sw-auth-change';
+
 function authHeaders(): HeadersInit {
   const token = getToken();
   return token ? { Authorization: `Bearer ${token}` } : {};

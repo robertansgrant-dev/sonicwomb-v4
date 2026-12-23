@@ -5,7 +5,7 @@ import MediaPlayer from '../components/MediaPlayer';
 import EditMixModal from '../components/EditMixModal';
 import TrafficStats from '../components/TrafficStats';
 import HomePageEditor from '../components/HomePageEditor';
-import { fetchMixes, deleteMix, login, fetchDiskUsage, reorderMixes, excludeThisBrowser, setMixOnline, setMixFeatured, UnauthorizedError } from '../utils/api';
+import { fetchMixes, deleteMix, login, fetchDiskUsage, reorderMixes, excludeThisBrowser, setMixOnline, setMixFeatured, UnauthorizedError, AUTH_EVENT } from '../utils/api';
 import type { Mix, MixKind } from '../types';
 import { GENRES, KINDS, KIND_ORDER, kindOf } from '../types';
 import { playerPadding } from '../utils/layout';
@@ -52,6 +52,7 @@ export default function Admin({ sitePlaying = null }: { sitePlaying?: Mix | null
         const t = await login(password);
         localStorage.setItem(TOKEN_KEY, t);
         setToken(t);
+        window.dispatchEvent(new Event(AUTH_EVENT));
       } catch (err) {
         setLoginError(err instanceof Error ? err.message : 'Login failed');
       } finally {
@@ -64,6 +65,7 @@ export default function Admin({ sitePlaying = null }: { sitePlaying?: Mix | null
   const handleLogout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
+    window.dispatchEvent(new Event(AUTH_EVENT));
     setMixes([]);
   }, []);
 
