@@ -8,6 +8,7 @@ import {
   analyseTrack, energyNear, mixSuggestions, mixVerdict, playDrone, previewUrl, relatedTracks, searchTracks, stopDrone,
   type ExploreTrack, type TrackAnalysis, type Verdict,
 } from '../utils/explore';
+import { Heart, useLoved } from '../utils/loved';
 
 interface Props {
   currentMix: Mix | null;
@@ -91,10 +92,10 @@ function Seek({ audio }: { audio: HTMLAudioElement }) {
 // One track per panel, tall enough for its cover: ▶ on the cover, title and details in the middle,
 // links on the right (below on phones). Everything shows at once, so nothing needs opening.
 function TrackRow(props: {
-  t: ExploreTrack; a?: TrackAnalysis; verdict?: Verdict; playing: boolean; keyOn: boolean; audio: HTMLAudioElement;
-  onPlay: (t: ExploreTrack) => void; onDig?: (t: ExploreTrack) => void; onKey: (t: ExploreTrack) => void;
+  t: ExploreTrack; a?: TrackAnalysis; verdict?: Verdict; playing: boolean; keyOn: boolean; audio: HTMLAudioElement; loved: boolean;
+  onPlay: (t: ExploreTrack) => void; onDig?: (t: ExploreTrack) => void; onKey: (t: ExploreTrack) => void; onLove: (t: ExploreTrack) => void;
 }) {
-  const { t, a, verdict, playing, keyOn, audio } = props;
+  const { t, a, verdict, playing, keyOn, audio, loved } = props;
   const q = encodeURIComponent(`${t.artist} ${t.title}`);
   const accent = a?.energy ? ENERGY_COLOURS[a.energy] : '#22d3ee';
   const actions = (
@@ -133,6 +134,19 @@ function TrackRow(props: {
               {playing ? <rect x="18" y="18" width="64" height="64" rx="8" />
                 : <path d="M30 14 L84 50 L30 86 Z" strokeLinejoin="round" stroke="currentColor" strokeWidth="8" />}
             </svg>
+          </button>
+          {/* ♥ in the corner of the cover */}
+          <button
+            type="button"
+            onClick={() => props.onLove(t)}
+            aria-pressed={loved}
+            aria-label={loved ? `Remove ${t.title} from tracks I love` : `Love ${t.title}`}
+            title={loved ? 'Loved: in your ♥ Loved list' : 'Love this track (saved in this browser)'}
+            className={`absolute top-0.5 right-0.5 h-8 w-8 rounded-full flex items-center justify-center bg-black/55 backdrop-blur-sm transition-colors ${
+              loved ? 'text-pink-500 hover:text-pink-400' : 'text-white/80 hover:text-pink-400'
+            }`}
+          >
+            <Heart on={loved} className="h-5 w-5" />
           </button>
         </div>
 
@@ -181,6 +195,9 @@ export default function Explore({ currentMix }: Props) {
   const [easyOnly, setEasyOnly] = useState(false);
   const [nearOnly, setNearOnly] = useState(false);
   const [compareId, setCompareId] = useState<number | null>(null);
+  const [lovedSort, setLovedSort] = useState('added');
+  const [copied, setCopied] = useState(false);
+  const loved = useLoved();
   const audio = useMemo(() => new Audio(), []);
   const alive = useRef(true);
 
@@ -212,9 +229,13 @@ export default function Explore({ currentMix }: Props) {
 
   // What's shown follows the address (?mix=10 or ?track=123), so results can be shared and Back works
   const mixParam = params.get('mix'), trackParam = params.get('track'), findParam = params.get('find');
+  const lovedParam = params.has('loved');
   useEffect(() => {
     let cancelled = false;
-    if (findParam && !mixParam && !trackParam) {
+    if (lovedParam) {
+      setView(null);
+      setStatus({ text: '' });
+    } else if (findParam && !mixParam && !trackParam) {
       // From a mix's tracklist (?find=Artist - Title): look it up, then show what goes with it
       setView(null);
       setQuery(findParam);
@@ -252,7 +273,7 @@ export default function Explore({ currentMix }: Props) {
       setStatus({ text: '' });
     }
     return () => { cancelled = true; };
-  }, [mixParam, trackParam, findParam, analyseAll]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mixParam, trackParam, findParam, lovedParam, analyseAll]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const search = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -303,10 +324,48 @@ export default function Explore({ currentMix }: Props) {
       .sort((a, b) => by[sort](a) - by[sort](b));
   }, [view, analysis, ref, sort, easyOnly, nearOnly]);
 
+  const love = (t: ExploreTrack) => loved.toggle(t.artist, t.title, t);
   const row = (t: ExploreTrack, opts: { seed?: boolean; verdict?: Verdict } = {}) => (
     <TrackRow key={t.id} t={t} a={analysis[t.id]} verdict={opts.verdict} audio={audio}
-      playing={playingId === t.id} keyOn={keyId === t.id} onPlay={play} onKey={toggleKey} onDig={opts.seed ? undefined : dig} />
+      playing={playingId === t.id} keyOn={keyId === t.id} onPlay={play} onKey={toggleKey} onDig={opts.seed ? undefined : dig}
+      loved={loved.isLoved(t.artist, t.title, t.id)} onLove={love} />
   );
+
+  // ---- ♥ Loved list (?loved): hearts from tracklists only have a name, so look those up on Deezer, one at a time
+  const looking = useRef(new Set<string>());
+  useEffect(() => {
+    if (!lovedParam) return;
+    const todo = loved.list.filter((l) => !l.track && !l.missing && !looking.current.has(l.key));
+    (async () => {
+      for (const l of todo) {
+        looking.current.add(l.key);
+        try {
+          const hits = await searchTracks(`${l.artist} ${l.title}`.trim());
+          loved.resolve(l.key, hits[0] ?? null);
+        } catch { looking.current.delete(l.key); }
+      }
+    })();
+    analyseAll(loved.list.flatMap((l) => (l.track ? [l.track] : [])));
+  }, [lovedParam, loved.list]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const lovedShown = useMemo(() => {
+    const camelotOrder = (c: string | null | undefined) => {
+      const m = /^(\d+)([AB])$/.exec(c || '');
+      return m ? Number(m[1]) * 2 + (m[2] === 'B' ? 1 : 0) : 999;
+    };
+    const by: Record<string, (l: (typeof loved.list)[number]) => number> = {
+      added: (l) => -l.added,
+      bpm: (l) => (l.track && analysis[l.track.id]?.bpm) || 999,
+      key: (l) => camelotOrder(l.track && analysis[l.track.id]?.camelot),
+      energy: (l) => (l.track && analysis[l.track.id]?.energy) || 99,
+    };
+    return [...loved.list].sort((a, b) => by[lovedSort](a) - by[lovedSort](b));
+  }, [loved.list, analysis, lovedSort]);
+
+  const copyLoved = async () => {
+    const text = lovedShown.map((l) => (l.track ? `${l.track.artist} - ${l.track.title}` : l.artist ? `${l.artist} - ${l.title}` : l.title)).join('\n');
+    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked */ }
+  };
 
   return (
     <div className="library-page min-h-screen text-white">
@@ -328,9 +387,57 @@ export default function Explore({ currentMix }: Props) {
               <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="…or search for any track" aria-label="Search for a track" className="input-field flex-1 min-w-0" />
               <button type="submit" className="shrink-0 text-sm text-gray-300 hover:text-cyan-400 px-3 rounded border border-white/10 hover:border-cyan-400/50 transition-colors">Find</button>
             </form>
+            <button
+              type="button"
+              onClick={() => { setAlts([]); setParams({ loved: '' }); }}
+              aria-pressed={lovedParam}
+              className={`shrink-0 flex items-center gap-1.5 text-sm px-3 py-1.5 rounded border transition-colors ${
+                lovedParam ? 'text-pink-400 border-pink-400/60' : 'text-gray-300 border-white/10 hover:text-pink-400 hover:border-pink-400/50'
+              }`}
+            >
+              <Heart on={loved.list.length > 0} className="h-5 w-5 text-pink-500" /> Loved ({loved.list.length})
+            </button>
           </div>
 
-          {!view && !status.text && (
+          {lovedParam && (
+            <div className="mt-5 flex flex-col gap-3">
+              <h2 className="text-xs uppercase tracking-wider text-gray-400">Tracks I love</h2>
+              {loved.list.length === 0 ? (
+                <p className="text-sm text-gray-400">
+                  Nothing yet. Tap the ♡ on any track here, or next to a track in a mix's tracklist, and it's saved here.
+                  The list is kept in this browser, so it's only on this device.
+                </p>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-3 text-sm text-gray-300">
+                    <select value={lovedSort} onChange={(e) => setLovedSort(e.target.value)} className="input-field w-48" aria-label="Sort">
+                      <option value="added">Newest first</option>
+                      <option value="bpm">BPM</option>
+                      <option value="key">Key (Camelot)</option>
+                      <option value="energy">Energy</option>
+                    </select>
+                    <button type="button" onClick={copyLoved} className={SMALL_BUTTON}>{copied ? 'Copied ✓' : 'Copy list'}</button>
+                    <span className="ml-auto text-xs text-gray-500">{loved.list.length} tracks · saved in this browser</span>
+                  </div>
+                  {lovedShown.map((l) => l.track ? row(l.track) : (
+                    // A heart from a tracklist that's still being looked up, or isn't on Deezer
+                    <article key={l.key} className="glass rounded-xl overflow-hidden flex items-center gap-3 p-2.5">
+                      <div className="min-w-0 flex-1 text-center">
+                        <div className="font-bold text-sm sm:text-base text-white">{l.title}</div>
+                        <div className="text-xs text-gray-400">{l.artist}{' '}
+                          <span className="italic text-gray-500">{l.missing ? '· not on Deezer' : '· looking it up…'}</span>
+                        </div>
+                      </div>
+                      <button type="button" onClick={() => loved.toggle(l.artist, l.title)} aria-label={`Remove ${l.title} from tracks I love`}
+                        className="shrink-0 p-1 text-pink-500 hover:text-pink-400"><Heart on className="h-6 w-6" /></button>
+                    </article>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
+
+          {!view && !status.text && !lovedParam && (
             <p className="mt-4 text-sm text-gray-400">
               Find tracks that go with the music on Sonicwomb: start from one of my mixes, or search for any track.
               Each one shows its BPM, key and energy, and how easily it would mix in.

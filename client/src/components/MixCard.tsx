@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import type { Mix } from '../types';
 import { shareSegment, KINDS, kindOf } from '../types';
 import { formatTime } from '../utils/waveform';
+import { Heart, useLoved } from '../utils/loved';
 
 interface Props {
   mix: Mix;
@@ -121,6 +122,7 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const tracks = mix.tracklist_items ?? [];
+  const loved = useLoved();
   const offline = mix.online === 0;
   // Visitors can't play offline mixes; the admin can still preview them
   const playable = isAdmin || !offline;
@@ -296,7 +298,22 @@ export default function MixCard({ mix, isPlaying, onPlay, onDelete, onEdit, onTo
                       {t.artist && <span className="text-gray-500"> — </span>}
                       {t.title}
                     </span>
-                    {/* Explore: tracks that go with this one */}
+                    {/* ♥ (kept in this browser) and Explore: tracks that go with this one */}
+                    {!/^unknown$/i.test(t.title.trim()) && (() => {
+                      const on = loved.isLoved(t.artist ?? '', t.title);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => loved.toggle(t.artist ?? '', t.title)}
+                          aria-pressed={on}
+                          aria-label={on ? `Remove ${t.title} from tracks I love` : `Love ${t.title}`}
+                          title={on ? 'Loved: see them all on Explore' : 'Love this track (saved in this browser)'}
+                          className={`shrink-0 self-center p-0.5 transition-colors ${on ? 'text-pink-500 hover:text-pink-400' : 'text-gray-500 hover:text-pink-400'}`}
+                        >
+                          <Heart on={on} className="h-5 w-5" />
+                        </button>
+                      );
+                    })()}
                     {!/^unknown$/i.test(t.title.trim()) && (
                       <Link
                         to={`/explore?find=${encodeURIComponent(t.artist ? `${t.artist} - ${t.title}` : t.title)}`}
