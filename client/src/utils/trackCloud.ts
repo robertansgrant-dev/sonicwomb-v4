@@ -158,6 +158,8 @@ export class TrackCloud {
   private facingLabel!: HTMLSpanElement;
   private bar!: HTMLDivElement;
   private viewButtons: Partial<Record<CloudView, HTMLButtonElement>> = {};
+  private fullButton: HTMLButtonElement | null = null;
+  private spinButton!: HTMLButtonElement;
   hidden = 0; // tracks left out because their key or BPM isn't known
 
   constructor(private box: HTMLElement, opts: { onSelect?: (t: CloudTrack | null, matches: CloudMatch[], fresh: boolean) => void; onDouble?: (t: CloudTrack) => void } = {}) {
@@ -276,9 +278,41 @@ export class TrackCloud {
     this.facingLabel.title = 'The key segment facing you';
     bar.appendChild(this.facingLabel);
     button('▶', 'Turn one Camelot segment (→)', () => this.step(-1));
+    const gap2 = document.createElement('span');
+    gap2.style.width = '6px';
+    bar.appendChild(gap2);
+    // A slow spin, and the cloud on its own filling the screen
+    this.spinButton = button('⟳ Spin', 'Spin slowly round (again to stop)', () => this.toggleSpin());
+    if (document.fullscreenEnabled) {
+      this.fullButton = button('⛶', 'Full screen (Esc to come back)', () => this.toggleFullscreen());
+      document.addEventListener('fullscreenchange', this.onFullscreen);
+    }
     this.box.appendChild(bar);
     this.setMode('top');
   }
+
+  toggleSpin(on = !this.controls.autoRotate) {
+    this.controls.autoRotate = on;
+    this.controls.autoRotateSpeed = 0.6;
+    this.spinButton.style.color = on ? '#22d3ee' : '#d1d5db';
+    this.spinButton.style.borderColor = on ? 'rgba(34,211,238,0.6)' : 'rgba(255,255,255,0.18)';
+  }
+
+  toggleFullscreen() {
+    if (document.fullscreenElement === this.box) document.exitFullscreen().catch(() => {});
+    else this.box.requestFullscreen().catch(() => {});
+  }
+
+  private onFullscreen = () => {
+    const full = document.fullscreenElement === this.box;
+    if (this.fullButton) {
+      this.fullButton.textContent = full ? '✕' : '⛶';
+      this.fullButton.title = full ? 'Leave full screen (Esc)' : 'Full screen (Esc to come back)';
+    }
+    // The box keeps its own background when it fills the screen
+    if (full && !getComputedStyle(this.box).backgroundImage.includes('gradient')) this.box.style.background = 'radial-gradient(ellipse at center, #10102a, #050508)';
+    this.fit();
+  };
 
   private setMode(mode: CloudView | 'free') {
     this.viewMode = mode;
@@ -511,7 +545,8 @@ export class TrackCloud {
 
   private loop = () => {
     this.frame = requestAnimationFrame(this.loop);
-    if (!this.box.offsetParent) return; // hidden (another tab is showing): don't draw
+    // Hidden (another tab is showing): don't draw. (offsetParent is null in full screen too, so not that)
+    if (!this.box.getClientRects().length) return;
     if (this.flight) {
       const k = Math.min(1, (performance.now() - this.flight.start) / 700);
       const ease = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
@@ -551,5 +586,6 @@ export class TrackCloud {
     this.renderer.domElement.remove();
     this.tip.remove();
     this.bar.remove();
+    document.removeEventListener('fullscreenchange', this.onFullscreen);
   }
 }
