@@ -43,6 +43,8 @@ export default function Cloud({ currentMix }: Props) {
   const playingRef = useRef<number | null>(null);
   autoplayRef.current = autoplay;
   playingRef.current = playingId;
+  // Spin turns round the playing track
+  useEffect(() => { cloud.current?.setPlaying(playingId); }, [playingId]);
   // Radio: when a track ends, play a random one that mixes with it (not one of the last 30)
   const [radio, setRadio] = useState(false);
   const radioRef = useRef(false);
@@ -301,8 +303,10 @@ export default function Cloud({ currentMix }: Props) {
                     <Link to={`/explore?track=${picked.t.id}`} className={SMALL_BUTTON}>Explore ▸</Link>
                     <a href={picked.t.link} target="_blank" rel="noopener noreferrer" className={SMALL_BUTTON}>Deezer</a>
                   </div>
-                  <h3 className="mt-3 text-xs uppercase tracking-wider text-gray-400">
-                    Mixes easily with {easy.length}{nudge.length ? ` · nudge ${nudge.length}` : ''}
+                  <h3 className="mt-3 text-xs uppercase tracking-wider text-gray-400 flex items-baseline gap-2">
+                    <span className="flex-1">Mixes easily with {easy.length}{nudge.length ? ` · nudge ${nudge.length}` : ''}</span>
+                    <button type="button" onClick={() => cloud.current?.select(null)} title="Clear the selection (the playing track keeps playing)"
+                      className="normal-case tracking-normal px-2 py-0.5 rounded border border-white/20 text-gray-300 hover:text-cyan-400 hover:border-cyan-400/50">✕ Clear</button>
                   </h3>
                   <ul className="mt-1 flex-1 min-h-0 overflow-y-auto max-h-64 lg:max-h-none pr-1 text-xs">
                     {[...easy, ...nudge].map((m) => (

@@ -52,6 +52,23 @@ def stop_with_message(message: str) -> None:
 if sys.stdout is None:
     sys.stdout = sys.stderr = open(Path(__file__).resolve().parent / "relative-tracks.log", "a", encoding="utf-8", buffering=1)
 
+# One maths thread per process: the scan runs many processes at once, and numpy's own threads would
+# otherwise all fight over the same cores
+# The app runs without a console (pythonw), so every ffmpeg / ffprobe / tasklist it starts would get its own
+# console window, popping up and taking the focus (several a second while analysing). Start them all hidden.
+# (Scan workers import this module too, so it covers theirs.)
+if os.name == "nt":
+    _popen_init = subprocess.Popen.__init__
+
+    def _hidden_popen_init(self, *args, **kwargs):
+        kwargs["creationflags"] = kwargs.get("creationflags", 0) | 0x08000000  # CREATE_NO_WINDOW
+        _popen_init(self, *args, **kwargs)
+
+    subprocess.Popen.__init__ = _hidden_popen_init
+
+for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
 try:
     import numpy as np
 except ImportError:
@@ -366,9 +383,10 @@ def find_energy(x, bpm):
 AUDIO_TYPES = {".flac", ".mp3", ".wav", ".aiff", ".aif", ".m4a", ".ogg"}
 AUDIO_MIME = {".flac": "audio/flac", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".aiff": "audio/aiff",
               ".aif": "audio/aiff", ".m4a": "audio/mp4", ".ogg": "audio/ogg"}
-COLLECTION_FILE = HERE / "collection.json"  # analysis of your own files
-SETTINGS_FILE = HERE / "settings.json"
+COLLECTION_FILE = Path(os.environ.get("RT_COLLECTION") or HERE / "collection.json")  # analysis of your own files (RT_COLLECTION: a test copy)
+SETTINGS_FILE = Path(os.environ.get("RT_SETTINGS") or HERE / "settings.json")  # RT_SETTINGS: a test file instead
 DEFAULT_FOLDER = r"Z:\__DJ Library"
+SCAN_THREADS = max(3, min(12, (os.cpu_count() or 4) // 2))  # about one per real core (hyperthreads add little)
 MIX_LENGTH = 20 * 60  # files longer than this are mixes, not tracks
 WINDOW = 180  # seconds analysed per track, from a quarter of the way in (past the intro)
 
@@ -381,10 +399,53 @@ scan = {"running": False, "stop": False, "done": 0, "total": 0, "errors": 0, "st
 
 
 def settings():
+    """folder: the one in the box; folders: every folder in the collection (all shown together)."""
     try:
-        return json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+        s = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {"folder": DEFAULT_FOLDER}
+        s = {"folder": DEFAULT_FOLDER}
+    s.setdefault("folder", DEFAULT_FOLDER)
+    if not s.get("folders"):
+        s["folders"] = [s["folder"]]
+    return s
+
+
+def save_settings(s: dict):
+    SETTINGS_FILE.write_text(json.dumps(s), encoding="utf-8")
+
+
+def in_folder(path: str, folder: str) -> bool:
+    f = os.path.normcase(os.path.normpath(folder))
+    p = os.path.normcase(os.path.normpath(path))
+    return p == f or p.startswith(f.rstrip(os.sep) + os.sep)
+
+
+def browse_folder():
+    """The Windows "Select folder" dialog, in front of the app window; "" if cancelled."""
+    import tkinter
+    from tkinter import filedialog
+    root = tkinter.Tk()
+    try:
+        root.withdraw()
+        root.attributes("-topmost", True)
+        start = settings()["folder"]
+        chosen = filedialog.askdirectory(parent=root, title="Choose a music folder for Relative Tracks",
+                                         initialdir=start if os.path.isdir(start) else os.path.expanduser("~"), mustexist=True)
+    finally:
+        root.destroy()
+    return {"folder": os.path.normpath(chosen) if chosen else ""}
+
+
+def remove_folder(folder: str):
+    """Stops showing a folder's tracks (their analysis is kept, so adding it again brings them back)."""
+    s = settings()
+    s["folders"] = [f for f in s["folders"] if os.path.normcase(f) != os.path.normcase(folder)]
+    if not s["folders"]:
+        raise ValueError("Keep at least one folder")
+    if os.path.normcase(s["folder"]) == os.path.normcase(folder):
+        s["folder"] = s["folders"][0]
+    save_settings(s)
+    return collection_list()
 
 
 def key_from_tag(text: str):
@@ -457,6 +518,28 @@ def analyse_file(path: str) -> dict:
     return record
 
 
+def lower_priority():
+    """Scan workers run below normal priority (and their ffmpeg with them), so the PC stays responsive."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.windll.kernel32
+        k32.GetCurrentProcess.restype = wintypes.HANDLE  # a full 64-bit handle, not a C int
+        k32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        k32.SetPriorityClass(k32.GetCurrentProcess(), 0x4000)  # BELOW_NORMAL_PRIORITY_CLASS
+    except Exception:
+        pass
+
+
+def analyse_file_safe(path: str) -> dict:
+    """analyse_file in a worker process; an unreadable file comes back as a record with an error
+    (remembered, so it isn't retried every scan)."""
+    try:
+        return analyse_file(path)
+    except Exception as e:
+        return {"artist": "", "title": Path(path).stem, "error": (str(e).splitlines() or ["failed"])[0][:120]}
+
+
 def save_collection():
     with collection_lock:
         text = json.dumps(collection)
@@ -467,19 +550,36 @@ def save_collection():
 
 def run_scan(folder: str):
     """Analyses new or changed files in folder (and its subfolders), three at a time."""
-    from concurrent.futures import ThreadPoolExecutor
     try:
         scan.update(message=f"Looking for music in {folder}…", done=0, total=0, errors=0, started=time.time())
         files = {}
-        for root, _, names in os.walk(folder):
-            for n in names:
-                if Path(n).suffix.lower() in AUDIO_TYPES:
-                    p = os.path.join(root, n)
+        # scandir: on Windows each entry's size and date come with the folder listing, so there's no
+        # separate request per file (much faster on a network drive); Stop is checked after every file
+        stack = [folder]
+        while stack and not scan["stop"]:
+            try:
+                entries = os.scandir(stack.pop())
+            except OSError:
+                continue
+            with entries:
+                for e in entries:
+                    if scan["stop"]:
+                        break
                     try:
-                        st = os.stat(p)
+                        if e.is_dir(follow_symlinks=False):
+                            stack.append(e.path)
+                        elif Path(e.name).suffix.lower() in AUDIO_TYPES:
+                            st = e.stat()
+                            files[e.path] = (st.st_size, int(st.st_mtime))
+                            if len(files) % 250 == 0:  # a big folder takes a while to list: show it's getting on
+                                scan["message"] = f"Looking for music in {folder}… {len(files):,} files found so far"
                     except OSError:
                         continue
-                    files[p] = (st.st_size, int(st.st_mtime))
+        if scan["stop"]:
+            # Stopped while listing: the list is incomplete, so nothing may be counted as deleted
+            scan["message"] = "Stopped before analysing anything (nothing removed)."
+            return
+        scan["message"] = f"Found {len(files):,} music files; working out which are new or changed…"
         with collection_lock:
             tracks = collection["tracks"]
             for p in [p for p in tracks if p.startswith(folder) and p not in files]:
@@ -488,13 +588,8 @@ def run_scan(folder: str):
                     if p not in tracks or (tracks[p].get("size"), tracks[p].get("mtime")) != (size, mtime)]
         scan.update(total=len(todo), message="", started=time.time())
 
-        def work(p):
-            if scan["stop"]:
-                return
-            try:
-                record = analyse_file(p)
-            except Exception as e:  # unreadable file: remembered, so it isn't retried every scan
-                record = {"artist": "", "title": Path(p).stem, "error": (str(e).splitlines() or ["failed"])[0][:120]}
+        def store(p, record):
+            if record.get("error"):
                 scan["errors"] += 1
             with collection_lock:
                 old = collection["tracks"].get(p)
@@ -508,8 +603,22 @@ def run_scan(folder: str):
             if save_now:
                 save_collection()
 
-        with ThreadPoolExecutor(3) as pool:
-            list(pool.map(work, todo))
+        # Separate processes, so the analysis really runs in parallel (threads take turns in Python), leaving
+        # some cores free. Each finished track is stored as it comes in; Stop drops the ones not started yet
+        from concurrent.futures import ProcessPoolExecutor, as_completed
+        pool = ProcessPoolExecutor(SCAN_THREADS, initializer=lower_priority)
+        try:
+            pending = {pool.submit(analyse_file_safe, p): p for p in todo}
+            for fut in as_completed(pending):
+                try:
+                    record = fut.result()
+                except Exception as e:  # a worker that died: counted as unreadable this time
+                    record = {"artist": "", "title": Path(pending[fut]).stem, "error": (str(e).splitlines() or ["failed"])[0][:120]}
+                store(pending[fut], record)
+                if scan["stop"]:
+                    break
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
         save_collection()
         scan["message"] = ("Stopped. " if scan["stop"] else "Done. ") + f"{len(collection['tracks'])} files analysed."
         start_background_jobs()
@@ -524,7 +633,11 @@ def start_scan(folder: str):
     if not os.path.isdir(folder):
         raise RuntimeError(f"Folder not found: {folder}")
     if not scan["running"]:
-        SETTINGS_FILE.write_text(json.dumps({"folder": folder}), encoding="utf-8")
+        s = settings()
+        s["folder"] = folder
+        if not any(os.path.normcase(f) == os.path.normcase(folder) for f in s["folders"]):
+            s["folders"].append(folder)
+        save_settings(s)
         scan.update(running=True, stop=False, done=0, total=0)
         threading.Thread(target=run_scan, args=(folder,), daemon=True).start()
     return scan_status()
@@ -593,7 +706,7 @@ def load_rekordbox():
 
 
 # Genres from Deezer for files with no genre tag: looked up once each (album genre), kept in deezer_genres.json
-DEEZER_GENRES_FILE = HERE / "deezer_genres.json"
+DEEZER_GENRES_FILE = Path(os.environ.get("RT_DEEZER_GENRES") or HERE / "deezer_genres.json")
 try:
     deezer_genres = json.loads(DEEZER_GENRES_FILE.read_text(encoding="utf-8"))  # path -> genre ("" = not found)
 except (OSError, ValueError):
@@ -696,11 +809,20 @@ def with_sources(path: str, r: dict) -> dict:
 
 
 def collection_list():
-    folder = settings()["folder"]
+    s = settings()
+    folders = s["folders"]
+    counts = {f: 0 for f in folders}
+    tracks = []
     with collection_lock:
-        tracks = [{k: v for k, v in with_sources(p, r).items() if k not in ("size", "mtime")} | {"file": os.path.relpath(p, folder)}
-                  for p, r in collection["tracks"].items() if p.startswith(folder)]
-    return {"folder": folder, "scan": scan_status(), "tracks": tracks, "sources": sources_status()}
+        for p, r in collection["tracks"].items():
+            home = next((f for f in folders if in_folder(p, f)), None)
+            if home is None:
+                continue
+            if not r.get("is_mix"):
+                counts[home] += 1
+            tracks.append({k: v for k, v in with_sources(p, r).items() if k not in ("size", "mtime")} | {"file": os.path.relpath(p, home)})
+    return {"folder": s["folder"], "folders": [{"folder": f, "tracks": counts[f]} for f in folders],
+            "scan": scan_status(), "tracks": tracks, "sources": sources_status()}
 
 
 def sources_status():
@@ -736,6 +858,10 @@ class Handler(BaseHTTPRequestHandler):
             return analyse(int(params["id"]))
         if path == "/api/collection":
             return collection_list()
+        if path == "/api/collection/browse":
+            return browse_folder()
+        if path == "/api/collection/remove_folder":
+            return remove_folder((body or {}).get("folder", ""))
         if path == "/api/collection/scan":
             return start_scan((body or {}).get("folder") or settings()["folder"])
         if path == "/api/collection/stop":

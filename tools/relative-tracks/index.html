@@ -59,6 +59,10 @@
   .src { font-size: 10px; font-weight: 700; color: var(--dim); border: 1px solid #3a3a52; border-radius: 3px; padding: 0 2px; margin-left: 3px; vertical-align: 1px; cursor: help; }
   .src.rb { color: #fda4af; border-color: #fda4af66; }
   .row .num, .row .wide { white-space: nowrap; }
+  .row.head { background: none; border-color: transparent; padding-top: 0; padding-bottom: 0; font-size: 12px; color: var(--dim); }
+  .row.head button { background: none; border: 0; padding: 0 2px; font-size: 12px; color: var(--dim); }
+  .row.head button:hover, .row.head button.on { color: var(--cyan); }
+  .row .album { color: var(--dim); }
   .stars { color: var(--amber); letter-spacing: 1px; font-size: 12px; }
   .id-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 12px; }
   @media (max-width: 1000px) { .id-grid { grid-template-columns: 1fr; } }
@@ -91,6 +95,9 @@
   .an-sugg .lbl { font-size: 12px; color: var(--dim); }
   .an-sugg .chip { display: flex; gap: 8px; align-items: center; font-size: 13px; background: #0004; border-radius: 6px; padding: 2px 6px; cursor: default; }
   .an-sugg .chip .play { position: static; margin: 0; width: 22px; height: 22px; flex-shrink: 0; background: #0006; }
+  .folders { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; font-size: 13px; color: var(--dim); }
+  .folders .chip { display: inline-flex; gap: 6px; align-items: center; background: var(--panel2); border: 1px solid #2f2f44; border-radius: 999px; padding: 3px 6px 3px 10px; color: var(--text); }
+  .folders .chip button { padding: 0 6px; font-size: 12px; }
   .pmark { color: var(--cyan); font-weight: 700; margin-right: 4px; }
   .was-played { opacity: .62; }
   .pl-group { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 8px 6px 2px; }
@@ -266,6 +273,7 @@
           <div class="glist slist"></div></div></details>
       <button id="cloudWhole">Whole cloud</button>
       <label title="Play a track as soon as you click it"><input type="checkbox" id="cloudAuto"> Autoplay</label>
+      <label title="A numbered dotted line through the new playlist (Rekordbox playlists tab), in order; its tracks go to the end of the match lists"><input type="checkbox" id="cloudTrail"> Playlist trail</label>
       <span id="playedInfo" style="color:var(--dim);font-size:13px;white-space:nowrap"></span>
       <span id="cloudCount"></span>
     </div>
@@ -379,10 +387,12 @@
 
   <section id="tab-collection" hidden>
     <div class="folder">
-      <input type="text" id="folder" aria-label="Music folder">
+      <input type="text" id="folder" aria-label="Music folder" placeholder="A folder of music to add or re-analyse">
+      <button id="browse" title="Choose a folder with Windows' folder picker">Browse…</button>
       <button class="primary" id="scan">Analyse</button>
       <button id="stopScan" hidden>Stop</button>
     </div>
+    <div class="folders" id="folders"></div>
     <div class="bar" id="scanBar" hidden><div style="width:0"></div></div>
     <div class="status" id="scanStatus"></div>
     <div class="status" id="sourcesStatus" style="font-size:13px"></div>
@@ -401,12 +411,17 @@
           <div class="glist slist"></div></div></details>
       <label>Sort <select id="collSort">
         <option value="artist">Artist</option>
-        <option value="title">Title</option>
+        <option value="title">Track</option>
+        <option value="album">Album</option>
         <option value="bpm">BPM</option>
         <option value="camelot">Key (Camelot)</option>
+        <option value="key">Key (C, C#, D…)</option>
         <option value="energy">Energy</option>
         <option value="genre">Genre</option>
+        <option value="stars">Stars</option>
+        <option value="length">Length</option>
       </select></label>
+      <button id="collDir" title="Lowest first / highest first (A–Z / Z–A)">↑</button>
       <label><input type="checkbox" id="hideMixes" checked> Hide whole mixes</label>
     </div>
     <div id="rows" class="rows"></div>
@@ -892,16 +907,54 @@ function collFiltered() {
   });
   const by = $('collSort').value;
   const num = v => v ?? 999;
+  const txt = (v, w) => (String(v || '').trim() || '~').localeCompare(String(w || '').trim() || '~', undefined, { sensitivity: 'base', numeric: true });
+  // Musical key order: C, C#/Db, D … B, major before minor
+  const PITCH = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const musical = k => { const m = /^([A-G])([#b♯♭]?)\s*(minor|min|m(?!aj))?/.exec(k || ''); if (!m) return 99;
+    return ((PITCH[m[1].toUpperCase()] + (/[#♯]/.test(m[2]) ? 1 : /[b♭]/.test(m[2]) ? -1 : 0) + 12) % 12) * 2 + (m[3] ? 1 : 0); };
   const cam = c => { const p = camelotParts(c); return p ? p[0] * 2 + (p[1] === 'B') : 99; };
   const cmp = {
-    artist: (a, b) => (a.artist || '~').localeCompare(b.artist || '~') || a.title.localeCompare(b.title),
-    title: (a, b) => a.title.localeCompare(b.title),
+    artist: (a, b) => txt(a.artist, b.artist) || txt(a.album, b.album) || txt(a.title, b.title),
+    title: (a, b) => txt(a.title, b.title) || txt(a.artist, b.artist),
+    album: (a, b) => txt(a.album, b.album) || txt(a.artist, b.artist) || txt(a.title, b.title),
+    key: (a, b) => musical(a.key) - musical(b.key) || num(a.bpm) - num(b.bpm),
+    stars: (a, b) => (b.rating || 0) - (a.rating || 0) || txt(a.artist, b.artist),
+    length: (a, b) => num(a.duration) - num(b.duration),
     bpm: (a, b) => num(a.bpm) - num(b.bpm),
     camelot: (a, b) => cam(a.camelot) - cam(b.camelot) || num(a.bpm) - num(b.bpm),
     energy: (a, b) => num(a.energy) - num(b.energy) || num(a.bpm) - num(b.bpm),
     genre: (a, b) => (genreOf(a) || '~').localeCompare(genreOf(b) || '~') || (a.artist || '~').localeCompare(b.artist || '~'),
-  }[by];
-  return list.sort(cmp);
+  }[by] || ((a, b) => txt(a.artist, b.artist));
+  // Highest first flips the order; tracks without a value stay at the end either way
+  const missing = t => ({ bpm: !t.bpm, camelot: !t.camelot, key: musical(t.key) === 99, energy: !t.energy, length: !t.duration, album: !String(t.album || '').trim(), artist: !String(t.artist || '').trim(), genre: !genreOf(t) })[by] || false;
+  return list.sort((a, b) => (missing(a) - missing(b)) || (collDir === 'down' ? -cmp(a, b) : cmp(a, b)));
+}
+var collDir = store('rt-colldir', 'up');
+$('collSort').value = store('rt-collsort', 'artist');
+if (!$('collSort').value) $('collSort').value = 'artist';
+function showCollDir() { $('collDir').textContent = collDir === 'down' ? '↓' : '↑'; }
+showCollDir();
+function setCollSort(by, dir) {
+  $('collSort').value = by; collDir = dir;
+  save('rt-collsort', by); save('rt-colldir', dir); showCollDir();
+  shown = 150; renderAll();
+}
+$('collDir').onclick = () => setCollSort($('collSort').value, collDir === 'down' ? 'up' : 'down');
+$('collSort').addEventListener('change', () => setCollSort($('collSort').value, 'up'));
+// Column headings: click to sort by one, again to turn the order round
+document.addEventListener('click', e => {
+  const h = e.target.closest('[data-csort]');
+  if (!h) return;
+  const by = h.dataset.csort;
+  setCollSort(by, $('collSort').value === by && collDir === 'up' ? 'down' : 'up');
+});
+function headRow() {
+  const by = $('collSort').value, arrow = k => (by === k ? (collDir === 'down' ? ' ↓' : ' ↑') : '');
+  const b = (k, label, title) => `<button data-csort="${k}" class="${by === k ? 'on' : ''}" title="Sort by ${title || label}">${label}${arrow(k)}</button>`;
+  return `<div class="row head"><span></span>
+    <div class="name">${b('title', 'Track')} · ${b('artist', 'Artist')} · ${b('album', 'Album')} · ${b('genre', 'Genre')} · ${b('stars', 'Stars')}</div>
+    <div class="num wide">${b('bpm', 'BPM')}</div><div class="wide">${b('camelot', 'Cam', 'Camelot key')}${b('key', 'Key', 'musical key (C, C#, D…)')}</div>
+    <div class="wide">${b('energy', 'E', 'energy')}</div><div class="num wide">${b('length', 'Length')}</div><span></span></div>`;
 }
 function row(t) {
   const r = analysis[t.uid] || {};
@@ -909,7 +962,7 @@ function row(t) {
   const bpm = r.bpm ? `${r.bpm}${r.bpm_sure ? '' : '?'}${srcMark(r.bpm_from, r.bpm_sources, 'bpm')}` : r.is_mix ? 'mix' : r.failed ? '✕' : '';
   return `<div class="row${playingId === t.uid ? ' playing' : ''}${currentId === t.uid ? ' current' : ''}" data-card="${t.uid}">
     ${playButton(t)}
-    <div class="name${pdim(t.uid)}"><div class="title" title="${esc(t.file)}">${pmark(t.uid)}${esc(t.title)}</div><div class="artist">${esc(t.artist)} ${genresText(t)} ${starsOf(t)}</div></div>
+    <div class="name${pdim(t.uid)}"><div class="title" title="${esc(t.file)}">${pmark(t.uid)}${esc(t.title)}</div><div class="artist">${esc(t.artist)}${t.album ? ` <span class="album">· ${esc(t.album)}</span>` : ''} ${genresText(t)} ${starsOf(t)}</div></div>
     <div class="num wide">${bpm} BPM</div><div class="wide">${key}</div><div class="wide">${energyBadge(r.energy)}</div>
     <div class="num wide">${clock(t.duration)}</div>
     <div class="meta num">${bpm} · ${key} ${energyBadge(r.energy)}</div>
@@ -929,13 +982,14 @@ function renderCollection() {
         : '<p class="help">Nothing in your collection is in key and within 8% tempo of this one.</p>') + '<h2>All tracks</h2>';
   } else $('current').innerHTML = '';
   const list = collFiltered();
-  setHTML($('rows'), list.slice(0, shown).map(row).join('') || `<p class="help">${coll.length ? 'Nothing matches that filter.' : 'Nothing analysed yet: check the folder and press Analyse.'}</p>`);
+  setHTML($('rows'), (list.length ? headRow() : '') + list.slice(0, shown).map(row).join('') || `<p class="help">${coll.length ? 'Nothing matches that filter.' : 'Nothing analysed yet: check the folder and press Analyse.'}</p>`);
   $('more').hidden = list.length <= shown;
   $('more').textContent = `Show more (${list.length - shown} left)`;
 }
 let renderTimer = null;
 function renderAll() { clearTimeout(renderTimer); renderTimer = setTimeout(renderNow, 60); }
 function renderNow() {
+  cloud?.setPlaying(playingId);
   renderDiscover(); renderCollection(); if (cloud) renderCloudSide();
   if (lastAnalysis && lastAnalysisBox && !lastAnalysisBox.hidden) { const y = lastAnalysisBox.scrollTop; renderAnalysis(lastAnalysis, lastAnalysisBox); lastAnalysisBox.scrollTop = y; }
   renderPlaylistViews();
@@ -1016,7 +1070,7 @@ async function find() {
 $('go').onclick = find;
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); find(); } });
 $('q').addEventListener('input', () => { const q = $('q'); q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight + 2, 300) + 'px'; });
-['compare', 'sort', 'easyOnly', 'energyNear', 'collSort', 'hideMixes'].forEach(id => $(id).addEventListener('change', () => { shown = 150; renderAll(); }));
+['compare', 'sort', 'easyOnly', 'energyNear', 'hideMixes'].forEach(id => $(id).addEventListener('change', () => { shown = 150; renderAll(); }));
 $('filter').addEventListener('input', () => { shown = 150; renderAll(); });
 $('more').onclick = () => { shown += 300; renderAll(); };
 
@@ -1100,7 +1154,7 @@ document.addEventListener('click', e => {
 // ---- Rekordbox playlists tab: yours (read), and a new one built here (saved into rekordbox)
 let plLoaded = false, plAll = [], plPicked = null;
 let plNew = store('rt-newpl', { name: '', uids: [] });
-const plSaveState = () => save('rt-newpl', plNew);
+function plSaveState() { save('rt-newpl', plNew); syncTrail(); }
 function cloudBtn(uid) {
   return uid && String(uid).startsWith('c') && tracks.get(uid)
     ? `<button class="mv" data-cloudshow="${uid}" title="Show it in the Cloud with the tracks that mix with it">☁</button>` : '';
@@ -1439,10 +1493,31 @@ function startCloud() {
     id: t.uid, artist: t.artist, title: t.title, bpm: t.bpm, bpmAlt: t.bpm_alt, camelot: t.camelot, key: t.key, energy: t.energy,
   }));
   cloud.setTracks(list);
+  syncTrail();
   $('cloudCount').textContent = `${list.length - cloud.hidden} tracks${cloud.hidden ? ` (${cloud.hidden} without a key or BPM left out)` : ''}`;
   $('cloudList').innerHTML = list.map(t => `<option value="${esc(`${t.artist} - ${t.title}`)}">`).join('');
   renderCloudSide();
 }
+// ---- The new playlist as a dotted trail through the cloud
+function trailOn() { return $('cloudTrail').checked && plNew.uids.length > 0; }
+function syncTrail() {
+  if (!cloud) return;
+  cloud.setPath(trailOn() ? plNew.uids : []); // redraws the panel when a track is selected
+  if (!cloudPick && !$('tab-cloud').hidden) renderCloudSide();
+}
+function trailInfo() {
+  if (!trailOn()) return '';
+  const list = plNew.uids.map(u => tracks.get(u)).filter(Boolean);
+  const last = list[list.length - 1];
+  const stop = t => `<span style="white-space:nowrap"><b>${esc(t.camelot || '?')}</b> ${t.bpm ? Math.round(t.bpm) : '?'}${t.energy ? ` <span style="color:${CLOUD_ENERGY_COLOURS[t.energy]}">E${t.energy}</span>` : ''}</span>`;
+  const from = Math.max(0, list.length - 5);
+  return `<div style="margin-top:10px;padding-top:8px;border-top:1px solid #2f2f44;flex-shrink:0;font-size:12px;line-height:1.5">
+    <div style="display:flex;gap:6px;align-items:center"><span style="color:#c084fc;font-weight:700">┄ Playlist trail (${list.length})</span>
+      <button data-cloudpick="${last.uid}" title="Select the last track, to pick what comes next" style="padding:0 6px;font-size:12px;margin-left:auto">Last track ▸</button></div>
+    <div style="color:var(--dim)">${from ? `${from} more … → ` : ''}${list.slice(from).map(stop).join(' → ')}</div></div>`;
+}
+$('cloudTrail').checked = store('rt-cloud-trail', true);
+$('cloudTrail').onchange = () => { save('rt-cloud-trail', $('cloudTrail').checked); syncTrail(); };
 function nowPlaying() {
   const radioRow = `<div style="margin-top:10px;padding-top:8px;border-top:1px solid #2f2f44;flex-shrink:0;display:flex;gap:8px;align-items:center;font-size:13px">
     <button data-radio aria-pressed="${radioOn}" title="Radio: when a track ends, play a random track that mixes with it"
@@ -1466,10 +1541,13 @@ function renderCloudSide() {
       <p><span style="color:var(--cyan)">Round the circle</span>: key, in Camelot order (1A … 12B on the floor), so neighbouring keys mix.</p>
       <p><span style="color:var(--cyan)">Out from the middle</span>: BPM, slow inside, fast outside.</p>
       <p><span style="color:var(--cyan)">Height and colour</span>: energy, E1 low to E10 high.</p>
-      <p>Click a dot: <span style="color:var(--cyan)">cyan lines</span> go to tracks that mix easily (in key, within 3% tempo), <span style="color:var(--amber)">amber</span> to ones that need a nudge (within 8%).</p></div>${nowPlaying()}`);
+      <p>Click a dot: <span style="color:var(--cyan)">cyan lines</span> go to tracks that mix easily (in key, within 3% tempo), <span style="color:var(--amber)">amber</span> to ones that need a nudge (within 8%).</p>
+      <p><span style="color:#c084fc">Dotted line</span>: your new playlist in order (+ Playlist adds the selected track to its end).</p></div>${trailInfo()}${nowPlaying()}`);
   }
   const t = tracks.get(cloudPick.uid);
-  const easy = cloudPick.matches.filter(m => m.tone === 'easy'), nudge = cloudPick.matches.filter(m => m.tone === 'nudge');
+  const fresh = cloudPick.matches.filter(m => !m.used), used = cloudPick.matches.filter(m => m.used);
+  const easy = fresh.filter(m => m.tone === 'easy'), nudge = fresh.filter(m => m.tone === 'nudge');
+  const onTrail = plNew.uids.indexOf(t.uid);
   const colour = CLOUD_ENERGY_COLOURS[t.energy || 0];
   setHTML(side, `
     <div style="display:flex;gap:10px;align-items:center">
@@ -1486,13 +1564,16 @@ function renderCloudSide() {
       <button data-want="${t.uid}">${want.some(w => w.uid === t.uid) ? '★ Wanted' : '☆ Want'}</button>
       <button data-pladd="${t.uid}" title="Add to the new rekordbox playlist">+ Playlist</button>
     </div>
-    <h3>Mixes easily with ${easy.length}${nudge.length ? ` · nudge ${nudge.length}` : ''}</h3>
-    <ul>${[...easy, ...nudge].map(m => `<li><button data-cloudpick="${m.track.id}">
+    ${trailOn() && onTrail >= 0 ? `<div style="font-size:12px;color:#c084fc;margin-top:6px">Track ${onTrail + 1} of the playlist trail</div>` : ''}
+    <h3 style="display:flex;gap:6px;align-items:baseline"><span style="flex:1">Mixes easily with ${easy.length}${nudge.length ? ` · nudge ${nudge.length}` : ''}${used.length ? ` <span style="color:var(--dim);font-weight:400">· ${used.length} already in the playlist</span>` : ''}</span>
+      <button data-cloudclear title="Clear the selection (the playing track keeps playing)" style="padding:0 8px;font-size:12px;font-weight:400">✕ Clear</button></h3>
+    <ul>${[...easy, ...nudge, ...used].map(m => `<li><button data-cloudpick="${m.track.id}"${m.used ? ' style="opacity:.45" title="Already in the playlist"' : ''}>
       <span class="k" style="color:${m.tone === 'easy' ? 'var(--cyan)' : 'var(--amber)'}">${esc(m.track.camelot)}</span>
       <span class="n${pdim(m.track.id)}">${pmark(m.track.id)}${m.track.artist ? `${esc(m.track.artist)} <span style="color:var(--dim)">-</span> ` : ''}<span style="color:#c8c8d8">${esc(m.track.title)}</span></span>
-      <span style="color:var(--dim)">${m.tempo.toFixed(1)}%</span></button></li>`).join('') || '<li style="color:var(--dim)">Nothing in your collection mixes easily with it.</li>'}</ul>${nowPlaying()}`);
+      <span style="color:var(--dim)">${m.used ? `#${plNew.uids.indexOf(m.track.id) + 1} ` : ''}${m.tempo.toFixed(1)}%</span></button></li>`).join('') || '<li style="color:var(--dim)">Nothing in your collection mixes easily with it.</li>'}</ul>${trailInfo()}${nowPlaying()}`);
 }
 $('cloudWhole').onclick = () => { cloud?.select(null); cloud?.overview(); };
+document.addEventListener('click', e => { if (e.target.closest('[data-cloudclear]')) cloud?.select(null); });
 // The Cloud tab fills the window exactly, so nothing scrolls
 function fitCloud() {
   if ($('tab-cloud').hidden) return;
@@ -1516,6 +1597,7 @@ async function loadCollection() {
   try {
     const data = await api('/api/collection');
     if (document.activeElement !== $('folder')) $('folder').value = data.folder;
+    showFolders(data.folders || []);
     addCollection(data.tracks);
     fillGenres();
     showStars();
@@ -1532,8 +1614,9 @@ function showScan(s) {
   const pct = s.total ? (s.done / s.total) * 100 : 0;
   $('scanBar').firstElementChild.style.width = pct + '%';
   if (s.running) {
-    const left = s.seconds_left != null ? ` · about ${s.seconds_left > 90 ? Math.round(s.seconds_left / 60) + ' min' : s.seconds_left + ' s'} left` : '';
-    $('scanStatus').textContent = s.total ? `Analysing ${s.done} of ${s.total}${left}${s.errors ? ` · ${s.errors} couldn't be read` : ''}` : (s.message || 'Starting…');
+    const sl = s.seconds_left;
+    const left = sl != null ? ` · about ${sl >= 5400 ? `${Math.floor(sl / 3600)} h ${Math.round((sl % 3600) / 60)} min` : sl > 90 ? Math.round(sl / 60) + ' min' : sl + ' s'} left` : '';
+    $('scanStatus').textContent = s.total ? `Analysing ${s.done.toLocaleString()} of ${s.total.toLocaleString()}${left}${s.errors ? ` · ${s.errors} couldn't be read` : ''} · Stop keeps what's done; Analyse carries on later` : (s.message || 'Starting…');
     clearTimeout(scanTimer);
     scanTimer = setTimeout(pollScan, 2000);
   } else {
@@ -1573,6 +1656,28 @@ $('scan').onclick = async () => {
   try { showScan(await api('/api/collection/scan', { folder: $('folder').value })); }
   catch (e) { $('scanStatus').textContent = e.message; }
 };
+// ---- Folders in the collection: browse for one, see each with its count, take one out
+function showFolders(list) {
+  $('folders').innerHTML = list.length ? 'In your collection: ' + list.map(f => `<span class="chip" title="${esc(f.folder)}">${esc(f.folder)} <b>${f.tracks}</b>
+    ${list.length > 1 ? `<button data-rmfolder="${esc(f.folder)}" title="Stop showing this folder's tracks (nothing is deleted)">✕</button>` : ''}</span>`).join('') : '';
+}
+$('browse').onclick = async () => {
+  $('browse').disabled = true;
+  $('scanStatus').textContent = 'Choose a folder in the window that opened…';
+  try {
+    const r = await api('/api/collection/browse', {});
+    if (r.folder) { $('folder').value = r.folder; $('scanStatus').textContent = `Press Analyse to add ${r.folder} (only new or changed files are analysed).`; }
+    else $('scanStatus').textContent = '';
+  } catch (e) { $('scanStatus').textContent = e.message; }
+  $('browse').disabled = false;
+};
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-rmfolder]');
+  if (!b) return;
+  const f = b.dataset.rmfolder;
+  if (!confirm(`Stop showing the tracks from ${f}?\n\nNothing is deleted: their analysis is kept, and adding the folder again brings them back straight away.`)) return;
+  try { await api('/api/collection/remove_folder', { folder: f }); loadCollection(); } catch (err) { toast(err.message, true); }
+});
 $('stopScan').onclick = () => api('/api/collection/stop', {}).then(showScan).catch(() => {});
 
 // ---- Clicks

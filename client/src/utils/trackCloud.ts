@@ -6,8 +6,12 @@
 //  - height: its energy, E1 at the bottom to E10 at the top (colour too)
 // Clicking a dot selects it and draws lines to the tracks that mix easily with it. Buttons in the corner
 // snap the view to straight above, square on from the side or angled, and turn it one Camelot segment at a time.
+// setPath() draws a numbered dotted trail through a playlist being built; tracks on it go to the back of the matches.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { Line2 } from 'three/examples/jsm/lines/Line2.js';
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 
 export interface CloudTrack {
   id: string | number;
@@ -21,7 +25,7 @@ export interface CloudTrack {
   big?: boolean; // drawn larger (e.g. the tracks in a mix, among suggestions)
 }
 
-export interface CloudMatch { track: CloudTrack; tone: 'easy' | 'nudge'; tempo: number }
+export interface CloudMatch { track: CloudTrack; tone: 'easy' | 'nudge'; tempo: number; used?: boolean } // used: already on the trail
 
 export type CloudView = 'top' | 'side' | 'angle';
 
@@ -72,7 +76,7 @@ export function placeOf(t: CloudTrack): THREE.Vector3 | null {
   return new THREE.Vector3(Math.sin(angle) * r, y, -Math.cos(angle) * r);
 }
 
-function label(text: string, colour: string, height = 0.7): THREE.Sprite {
+function label(text: string, colour: string, height = 0.7, onTop = false): THREE.Sprite {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
   const font = 'bold 44px Arimo, Helvetica, Arial, sans-serif';
@@ -87,8 +91,9 @@ function label(text: string, colour: string, height = 0.7): THREE.Sprite {
   ctx.fillText(text, 8, 31);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, depthTest: !onTop }));
   sprite.scale.set((canvas.width / canvas.height) * height, height, 1);
+  if (onTop) sprite.renderOrder = 9;
   return sprite;
 }
 
@@ -140,11 +145,15 @@ export class TrackCloud {
   private controls: OrbitControls;
   private points: THREE.Points | null = null;
   private lines: THREE.LineSegments | null = null;
+  private path: (string | number)[] = [];
+  private trail = new THREE.Group();
+  private trailMat: LineMaterial | null = null;
   private ring = ringSprite();
   private tip: HTMLDivElement;
   private raycaster = new THREE.Raycaster();
   private shown: { t: CloudTrack; p: THREE.Vector3 }[] = [];
   private selectedId: string | number | null = null;
+  private playingId: string | number | null = null;
   private frame = 0;
   private flight: { from: THREE.Vector3; to: THREE.Vector3; start: number } | null = null;
   private down: { x: number; y: number } | null = null;
@@ -194,6 +203,7 @@ export class TrackCloud {
 
     this.ring.visible = false;
     this.scene.add(this.ring);
+    this.scene.add(this.trail);
     this.addGuides();
 
     const el = this.renderer.domElement;
@@ -291,8 +301,24 @@ export class TrackCloud {
     this.setMode('top');
   }
 
+  /** The track playing now: Spin turns round it (else round the selected track, else the whole cloud). */
+  setPlaying(id: string | number | null) {
+    const changed = id !== this.playingId;
+    this.playingId = id;
+    if (changed && this.controls.autoRotate) this.spinCentre();
+  }
+
+  private spinCentre() {
+    const id = this.playingId ?? this.selectedId;
+    const hit = id == null ? null : this.shown.find((s) => s.t.id === id);
+    if (!hit) return;
+    this.flight = { from: this.controls.target.clone(), to: hit.p.clone(), start: performance.now() };
+    this.untouched = false;
+  }
+
   toggleSpin(on = !this.controls.autoRotate) {
     this.controls.autoRotate = on;
+    if (on) this.spinCentre();
     this.controls.autoRotateSpeed = 0.6;
     this.spinButton.style.color = on ? '#22d3ee' : '#d1d5db';
     this.spinButton.style.borderColor = on ? 'rgba(34,211,238,0.6)' : 'rgba(255,255,255,0.18)';
@@ -405,7 +431,9 @@ export class TrackCloud {
     this.fit();
     // Keep the selection if that track is still here
     const still = this.selectedId != null && this.shown.some((s) => s.t.id === this.selectedId);
-    this.select(still ? this.selectedId : null, false);
+    if (!still) this.selectedId = null;
+    this.setPath(this.path); // selects again too
+    if (!still) this.select(null, false);
   }
 
   tracks(): CloudTrack[] { return this.shown.map((s) => s.t); }
@@ -417,24 +445,27 @@ export class TrackCloud {
   }
 
   /** A random track to play after `id` (radio): one that mixes easily, or failing that one needing a tempo nudge,
-   * avoiding `recent`; when nothing relates, any track in the cloud. */
+   * avoiding `recent` and the trail (a trail track only when no other one mixes); when nothing relates, any track. */
   relativeOf(id: string | number | null, recent: Set<string | number>): CloudTrack | null {
     const pick = <T,>(list: T[]) => (list.length ? list[Math.floor(Math.random() * list.length)] : null);
     const found = id == null ? [] : this.matchesFor(id).filter((m) => !recent.has(m.track.id));
-    const easy = found.filter((m) => m.tone === 'easy').map((m) => m.track);
-    const nudge = found.filter((m) => m.tone === 'nudge').map((m) => m.track);
-    return pick(easy) ?? pick(nudge) ?? pick(this.shown.map((s) => s.t).filter((t) => t.id !== id && !recent.has(t.id)));
+    const of = (tone: string, used: boolean) => found.filter((m) => m.tone === tone && !!m.used === used).map((m) => m.track);
+    return pick(of('easy', false)) ?? pick(of('nudge', false)) ?? pick(of('easy', true)) ?? pick(of('nudge', true))
+      ?? pick(this.shown.map((s) => s.t).filter((t) => t.id !== id && !recent.has(t.id)));
   }
 
   matches(t: CloudTrack): CloudMatch[] {
     const out: CloudMatch[] = [];
+    const used = new Set(this.path);
     for (const { t: o } of this.shown) {
       if (o.id === t.id || !keysFit(t.camelot, o.camelot)) continue;
       const gap = tempoGap(t, o);
-      if (gap <= 8) out.push({ track: o, tone: gap <= 3 ? 'easy' : 'nudge', tempo: gap });
+      if (gap <= 8) out.push({ track: o, tone: gap <= 3 ? 'easy' : 'nudge', tempo: gap, used: used.has(o.id) });
     }
     const e = (o: CloudTrack) => (o.energy && t.energy ? Math.abs(o.energy - t.energy) : 1);
-    return out.sort((a, b) => (a.tone === b.tone ? a.tempo / 3 + e(a.track) - (b.tempo / 3 + e(b.track)) : a.tone === 'easy' ? -1 : 1));
+    // Tracks already on the trail last, so they aren't used again unless nothing else fits
+    return out.sort((a, b) => (a.used !== b.used ? (a.used ? 1 : -1)
+      : a.tone === b.tone ? a.tempo / 3 + e(a.track) - (b.tempo / 3 + e(b.track)) : a.tone === 'easy' ? -1 : 1));
   }
 
   // onSelect's `fresh` is false when the same track is selected again (e.g. when the cloud is redrawn),
@@ -447,20 +478,21 @@ export class TrackCloud {
     const alpha = this.points?.geometry.getAttribute('alpha') as THREE.BufferAttribute | undefined;
     if (!hit) {
       this.ring.visible = false;
-      if (alpha) { (alpha.array as Float32Array).fill(1); alpha.needsUpdate = true; }
+      this.restAlpha();
       this.onSelect?.(null, [], fresh);
       return;
     }
     const found = this.matches(hit.t);
     const near = new Set(found.map((m) => m.track.id));
     if (alpha) {
-      this.shown.forEach((s, i) => { (alpha.array as Float32Array)[i] = s.t.id === id ? 1 : near.has(s.t.id) ? 0.95 : 0.18; });
+      const used = new Set(this.path);
+      this.shown.forEach((s, i) => { (alpha.array as Float32Array)[i] = s.t.id === id ? 1 : near.has(s.t.id) && !used.has(s.t.id) ? 0.95 : used.has(s.t.id) ? 0.6 : 0.18; });
       alpha.needsUpdate = true;
     }
     // Lines to the 40 best: cyan for easy mixes, amber for a tempo nudge
     const pts: number[] = [], cols: number[] = [];
     const cyan = new THREE.Color('#22d3ee'), amber = new THREE.Color('#fcd34d');
-    for (const m of found.slice(0, 40)) {
+    for (const m of found.filter((x) => !x.used).slice(0, 40)) {
       const p = this.shown.find((s) => s.t.id === m.track.id)!.p;
       const c = m.tone === 'easy' ? cyan : amber;
       pts.push(...hit.p.toArray(), ...p.toArray());
@@ -478,6 +510,53 @@ export class TrackCloud {
     if (fly) this.flight = { from: this.controls.target.clone(), to: hit.p.clone(), start: performance.now() };
     this.untouched = false;
     this.onSelect?.(hit.t, found, fresh);
+  }
+
+  /** A dotted trail through these tracks in order (a playlist being built), numbered at each stop and
+   * brightening towards the end, so you can see where it's heading in key, BPM and energy. [] clears it. */
+  setPath(ids: (string | number)[]) {
+    this.path = ids.slice();
+    for (const o of [...this.trail.children]) {
+      this.trail.remove(o);
+      const m = o as THREE.Line | THREE.Sprite;
+      m.geometry?.dispose();
+      const mat = m.material as THREE.SpriteMaterial;
+      mat.map?.dispose();
+      mat.dispose();
+    }
+    const at = new Map(this.shown.map((s) => [s.t.id, s.p]));
+    const stops = this.path.map((id, i) => ({ n: i + 1, p: at.get(id) })).filter((s): s is { n: number; p: THREE.Vector3 } => !!s.p);
+    if (stops.length > 1) {
+      // A thick dashed line drawn over the dots: violet at the start, white at the latest track
+      const g = new LineGeometry();
+      g.setPositions(stops.flatMap((s) => s.p.toArray()));
+      const from = new THREE.Color('#a855f7'), to = new THREE.Color('#ffffff'), cols: number[] = [];
+      stops.forEach((_, i) => { const c = from.clone().lerp(to, i / (stops.length - 1)); cols.push(c.r, c.g, c.b); });
+      g.setColors(cols);
+      this.trailMat = new LineMaterial({ vertexColors: true, linewidth: 3, dashed: true, dashSize: 0.32, gapSize: 0.2, transparent: true, depthTest: false, depthWrite: false });
+      this.trailMat.resolution.set(this.box.clientWidth || 1, this.box.clientHeight || 1);
+      const line = new Line2(g, this.trailMat);
+      line.computeLineDistances();
+      line.renderOrder = 8;
+      this.trail.add(line);
+    } else this.trailMat = null;
+    stops.forEach((s, i) => {
+      const l = label(String(s.n), i === stops.length - 1 ? '#ffffff' : '#e9d5ff', 0.55, true);
+      l.position.copy(s.p).add(new THREE.Vector3(0, 0.5, 0));
+      this.trail.add(l);
+    });
+    // Redraw the selection's lines and dimming with the new trail (not counted as a new choice)
+    if (this.selectedId != null) this.select(this.selectedId, false);
+    else this.restAlpha();
+  }
+
+  // Nothing selected: every dot bright, or with a trail, the rest a little dimmer so the trail stands out
+  private restAlpha() {
+    const alpha = this.points?.geometry.getAttribute('alpha') as THREE.BufferAttribute | undefined;
+    if (!alpha) return;
+    const used = new Set(this.path);
+    this.shown.forEach((s, i) => { (alpha.array as Float32Array)[i] = !used.size || used.has(s.t.id) ? 1 : 0.45; });
+    alpha.needsUpdate = true;
   }
 
   // Back to the whole cloud
@@ -532,6 +611,7 @@ export class TrackCloud {
     this.renderer.domElement.style.height = `${h}px`;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.trailMat?.resolution.set(w, h);
     // Before the first drag: stand back far enough to see the whole wheel, further on narrow (phone) screens
     if (this.untouched) {
       const dir = this.camera.position.clone().sub(this.controls.target).normalize();
