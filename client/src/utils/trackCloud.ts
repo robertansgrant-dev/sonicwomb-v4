@@ -4,7 +4,8 @@
 //  - round the circle: its key, in Camelot wheel order, so keys that mix are next to each other
 //  - out from the centre: its BPM (slow in the middle, fast outside)
 //  - height: its energy, E1 at the bottom to E10 at the top (colour too)
-// Clicking a dot selects it and draws lines to the tracks that mix easily with it.
+// Clicking a dot selects it and draws lines to the tracks that mix easily with it. Buttons in the corner
+// snap the view to straight above, square on from the side or angled, and turn it one Camelot segment at a time.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
@@ -21,6 +22,8 @@ export interface CloudTrack {
 }
 
 export interface CloudMatch { track: CloudTrack; tone: 'easy' | 'nudge'; tempo: number }
+
+export type CloudView = 'top' | 'side' | 'angle';
 
 export const ENERGY_COLOURS = ['#9ca3af', '#64748b', '#38bdf8', '#22d3ee', '#2dd4bf', '#4ade80', '#a3e635', '#facc15', '#fb923c', '#f87171', '#f472b6'];
 
@@ -146,11 +149,17 @@ export class TrackCloud {
   private flight: { from: THREE.Vector3; to: THREE.Vector3; start: number } | null = null;
   private down: { x: number; y: number } | null = null;
   private resize: ResizeObserver;
-  private onSelect?: (t: CloudTrack | null, matches: CloudMatch[]) => void;
+  private onSelect?: (t: CloudTrack | null, matches: CloudMatch[], fresh: boolean) => void;
   private onDouble?: (t: CloudTrack) => void;
+  private turn: { from: THREE.Spherical; to: THREE.Spherical; start: number } | null = null;
+  private facing = 7; // the Camelot segment nearest the viewer (the camera starts in front of 7A / 7B)
+  private viewMode: CloudView | 'free' = 'angle';
+  private facingLabel!: HTMLSpanElement;
+  private bar!: HTMLDivElement;
+  private viewButtons: Partial<Record<CloudView, HTMLButtonElement>> = {};
   hidden = 0; // tracks left out because their key or BPM isn't known
 
-  constructor(private box: HTMLElement, opts: { onSelect?: (t: CloudTrack | null, matches: CloudMatch[]) => void; onDouble?: (t: CloudTrack) => void } = {}) {
+  constructor(private box: HTMLElement, opts: { onSelect?: (t: CloudTrack | null, matches: CloudMatch[], fresh: boolean) => void; onDouble?: (t: CloudTrack) => void } = {}) {
     this.onSelect = opts.onSelect;
     this.onDouble = opts.onDouble;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -171,7 +180,7 @@ export class TrackCloud {
     this.controls.maxDistance = 70;
     this.controls.autoRotate = true; // until the first drag
     this.controls.autoRotateSpeed = 0.5;
-    this.controls.addEventListener('start', () => { this.controls.autoRotate = false; this.flight = null; });
+    this.controls.addEventListener('start', () => { this.controls.autoRotate = false; this.flight = null; this.turn = null; this.setMode('free'); });
 
     this.tip = document.createElement('div');
     Object.assign(this.tip.style, {
@@ -191,6 +200,11 @@ export class TrackCloud {
     el.addEventListener('pointerup', this.onUp);
     el.addEventListener('pointerleave', this.hideTip);
     el.addEventListener('dblclick', this.onDblClick);
+    // Keys once the cloud has been clicked: ← → turn a segment, T top, S side, A angled
+    el.tabIndex = 0;
+    el.style.outline = 'none';
+    el.addEventListener('keydown', this.onKey);
+    this.addViewButtons();
     this.resize = new ResizeObserver(() => this.fit());
     this.resize.observe(box);
     this.fit();
@@ -228,6 +242,104 @@ export class TrackCloud {
       this.scene.add(l);
     }
   }
+
+  private addViewButtons() {
+    const bar = (this.bar = document.createElement('div'));
+    Object.assign(bar.style, {
+      position: 'absolute', top: '8px', left: '8px', display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center', zIndex: '3',
+      font: 'bold 12px Arimo, Helvetica, Arial, sans-serif',
+    });
+    const button = (text: string, title: string, onClick: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.title = title;
+      Object.assign(b.style, {
+        padding: '4px 9px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(0,0,0,0.6)',
+        color: '#d1d5db', cursor: 'pointer', font: 'inherit', lineHeight: '1.2',
+      });
+      b.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
+      bar.appendChild(b);
+      return b;
+    };
+    this.viewButtons.top = button('Top', 'Look straight down on the key wheel (T)', () => this.view('top'));
+    this.viewButtons.side = button('Side', 'Square on from the side: energy straight up (S)', () => this.view('side'));
+    this.viewButtons.angle = button('Angle', 'The angled view (A)', () => this.view('angle'));
+    const gap = document.createElement('span');
+    gap.style.width = '6px';
+    bar.appendChild(gap);
+    button('◀', 'Turn one Camelot segment (←)', () => this.step(1));
+    this.facingLabel = document.createElement('span');
+    Object.assign(this.facingLabel.style, {
+      padding: '4px 8px', borderRadius: '6px', background: 'rgba(0,0,0,0.6)', color: '#67e8f9', minWidth: '62px', textAlign: 'center',
+    });
+    this.facingLabel.title = 'The key segment facing you';
+    bar.appendChild(this.facingLabel);
+    button('▶', 'Turn one Camelot segment (→)', () => this.step(-1));
+    this.box.appendChild(bar);
+    this.setMode('angle');
+  }
+
+  private setMode(mode: CloudView | 'free') {
+    this.viewMode = mode;
+    for (const [k, b] of Object.entries(this.viewButtons)) {
+      const on = k === mode;
+      b!.style.color = on ? '#22d3ee' : '#d1d5db';
+      b!.style.borderColor = on ? 'rgba(34,211,238,0.6)' : 'rgba(255,255,255,0.18)';
+    }
+    if (this.facingLabel) this.facingLabel.textContent = `${this.facing}A · ${this.facing}B`;
+  }
+
+  // Where the camera sits (round the target) to have segment n square on in front of it
+  private thetaFor(n: number): number {
+    return Math.PI - ((n - 1) / 12) * Math.PI * 2;
+  }
+
+  private moveTo(phi: number, theta: number) {
+    const from = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+    // The short way round
+    let t = theta;
+    while (t - from.theta > Math.PI) t -= Math.PI * 2;
+    while (t - from.theta < -Math.PI) t += Math.PI * 2;
+    this.turn = { from, to: new THREE.Spherical(from.radius, phi, t), start: performance.now() };
+    this.controls.autoRotate = false;
+    this.flight = null;
+  }
+
+  /** Straight above, square on from the side, or the angled view; keeps the segment that's in front. */
+  view(mode: CloudView) {
+    // After free dragging, face whichever segment is nearest the camera
+    if (this.viewMode === 'free') {
+      const sph = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+      const n = Math.round(((Math.PI - sph.theta) / (Math.PI * 2)) * 12);
+      this.facing = ((n % 12) + 12) % 12 + 1;
+    }
+    const phi = mode === 'top' ? 0.0005 : mode === 'side' ? Math.PI / 2 : 1.16;
+    this.moveTo(phi, this.thetaFor(this.facing));
+    // Centred on the whole cloud again (a selected track moves the centre to it)
+    this.flight = { from: this.controls.target.clone(), to: CENTRE.clone(), start: performance.now() };
+    this.setMode(mode);
+  }
+
+  /** Turn one Camelot segment: 1 brings the next number round to the front, -1 the one before. */
+  step(dir: 1 | -1) {
+    if (this.viewMode === 'free') this.view('angle');
+    this.facing = ((this.facing - 1 + dir + 12) % 12) + 1;
+    const current = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+    this.moveTo(current.phi, this.thetaFor(this.facing));
+    this.setMode(this.viewMode);
+  }
+
+  private onKey = (e: KeyboardEvent) => {
+    const k = e.key.toLowerCase();
+    if (k === 'arrowleft') this.step(1);
+    else if (k === 'arrowright') this.step(-1);
+    else if (k === 't') this.view('top');
+    else if (k === 's') this.view('side');
+    else if (k === 'a') this.view('angle');
+    else return;
+    e.preventDefault();
+  };
 
   setTracks(tracks: CloudTrack[]) {
     this.shown = [];
@@ -275,7 +387,10 @@ export class TrackCloud {
     return out.sort((a, b) => (a.tone === b.tone ? a.tempo / 3 + e(a.track) - (b.tempo / 3 + e(b.track)) : a.tone === 'easy' ? -1 : 1));
   }
 
+  // onSelect's `fresh` is false when the same track is selected again (e.g. when the cloud is redrawn),
+  // so a page can autoplay only on a new choice
   select(id: string | number | null, fly = true) {
+    const fresh = id !== this.selectedId;
     this.selectedId = id;
     const hit = id == null ? null : this.shown.find((s) => s.t.id === id) ?? null;
     if (this.lines) { this.scene.remove(this.lines); this.lines.geometry.dispose(); (this.lines.material as THREE.Material).dispose(); this.lines = null; }
@@ -283,7 +398,7 @@ export class TrackCloud {
     if (!hit) {
       this.ring.visible = false;
       if (alpha) { (alpha.array as Float32Array).fill(1); alpha.needsUpdate = true; }
-      this.onSelect?.(null, []);
+      this.onSelect?.(null, [], fresh);
       return;
     }
     const found = this.matches(hit.t);
@@ -312,7 +427,7 @@ export class TrackCloud {
     this.ring.visible = true;
     if (fly) this.flight = { from: this.controls.target.clone(), to: hit.p.clone(), start: performance.now() };
     this.controls.autoRotate = false;
-    this.onSelect?.(hit.t, found);
+    this.onSelect?.(hit.t, found, fresh);
   }
 
   // Back to the whole cloud
@@ -346,7 +461,7 @@ export class TrackCloud {
     this.tip.style.top = `${Math.max(4, e.clientY - r.top - 34)}px`;
   };
   private hideTip = () => { this.tip.style.display = 'none'; };
-  private onDown = (e: PointerEvent) => { this.down = { x: e.clientX, y: e.clientY }; };
+  private onDown = (e: PointerEvent) => { this.down = { x: e.clientX, y: e.clientY }; this.renderer.domElement.focus({ preventScroll: true }); };
   private onUp = (e: PointerEvent) => {
     // A click, not the end of a drag
     if (!this.down || Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 6 || e.button !== 0) return;
@@ -388,6 +503,14 @@ export class TrackCloud {
       this.controls.target.copy(next);
       if (k === 1) this.flight = null;
     }
+    if (this.turn) {
+      const k = Math.min(1, (performance.now() - this.turn.start) / 650);
+      const ease = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      const { from, to } = this.turn;
+      const sph = new THREE.Spherical(from.radius, from.phi + (to.phi - from.phi) * ease, from.theta + (to.theta - from.theta) * ease);
+      this.camera.position.copy(this.controls.target).add(new THREE.Vector3().setFromSpherical(sph));
+      if (k === 1) this.turn = null;
+    }
     if (this.ring.visible) {
       const s = 1.1 + Math.sin(performance.now() / 300) * 0.12;
       this.ring.scale.set(s, s, 1);
@@ -407,7 +530,9 @@ export class TrackCloud {
       mats.forEach((x) => { (x as THREE.SpriteMaterial).map?.dispose(); x.dispose(); });
     });
     this.renderer.dispose();
+    this.renderer.domElement.removeEventListener('keydown', this.onKey);
     this.renderer.domElement.remove();
     this.tip.remove();
+    this.bar.remove();
   }
 }

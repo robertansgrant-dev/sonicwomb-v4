@@ -7,6 +7,9 @@ import { useLetteringWidth } from '../utils/lettering';
 import { analyseTrack, mixSuggestions, previewUrl, type ExploreTrack, type TrackAnalysis } from '../utils/explore';
 import { Heart, useLoved } from '../utils/loved';
 import { ENERGY_COLOURS, TrackCloud, type CloudMatch, type CloudTrack } from '../utils/trackCloud';
+import PreviewSeek from '../components/PreviewSeek';
+
+const AUTOPLAY = 'sw-cloud-autoplay';
 
 interface Props {
   currentMix: Mix | null;
@@ -33,6 +36,13 @@ export default function Cloud({ currentMix }: Props) {
   const byId = useRef(new Map<number, ExploreTrack>());
   const audio = useMemo(() => new Audio(), []);
   const playClick = useRef(0);
+  // Autoplay: a newly picked track starts playing straight away (remembered in this browser)
+  const [autoplay, setAutoplay] = useState(() => { try { return localStorage.getItem(AUTOPLAY) === '1'; } catch { return false; } });
+  const autoplayRef = useRef(autoplay);
+  const playRef = useRef<(t: ExploreTrack) => void>(() => {});
+  const playingRef = useRef<number | null>(null);
+  autoplayRef.current = autoplay;
+  playingRef.current = playingId;
 
   useEffect(() => {
     fetchMixes().then((all) => setMixes(all.filter((m) => m.online !== 0 && (m.tracklist_items?.length ?? 0) >= 2))).catch(() => {});
@@ -42,7 +52,12 @@ export default function Cloud({ currentMix }: Props) {
   useEffect(() => {
     if (!box.current) return;
     const c = new TrackCloud(box.current, {
-      onSelect: (t, matches) => setPicked(t ? { t: byId.current.get(Number(t.id))!, matches } : null),
+      onSelect: (t, matches, fresh) => {
+        const track = t ? byId.current.get(Number(t.id)) ?? null : null;
+        setPicked(track ? { t: track, matches } : null);
+        if (track && fresh && autoplayRef.current && playingRef.current !== track.id) playRef.current(track);
+      },
+      onDouble: (t) => { const track = byId.current.get(Number(t.id)); if (track && playingRef.current !== track.id) playRef.current(track); },
     });
     cloud.current = c;
     const onOtherPlay = (e: Event) => { if (e.target !== audio) { audio.pause(); setPlayingId(null); } };
@@ -130,11 +145,19 @@ export default function Cloud({ currentMix }: Props) {
     setPlayingId(null);
     setStatus({ text: "Couldn't play that preview.", error: true });
   }, [audio, playingId]);
+  playRef.current = play;
+  const toggleAutoplay = (on: boolean) => {
+    setAutoplay(on);
+    try { localStorage.setItem(AUTOPLAY, on ? '1' : '0'); } catch { /* storage blocked: just for this visit */ }
+  };
+  const playingTrack = playingId != null ? byId.current.get(playingId) : undefined;
 
   const findTrack = (e: React.FormEvent) => {
     e.preventDefault();
-    const q = find.trim().toLowerCase();
-    const hit = list.find((t) => `${t.artist} ${t.title}`.toLowerCase().includes(q));
+    // Ignore dashes and punctuation, so a pick from the suggestions ("Artist - Title") and typed words both match
+    const plain = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const q = plain(find);
+    const hit = q ? list.find((t) => plain(`${t.artist} ${t.title}`) === q) ?? list.find((t) => plain(`${t.artist} ${t.title}`).includes(q)) : undefined;
     if (hit) cloud.current?.select(hit.id);
     else setStatus({ text: `No track matching "${find}" in the cloud.`, error: true });
   };
@@ -162,11 +185,14 @@ export default function Cloud({ currentMix }: Props) {
             <button type="button" onClick={() => { cloud.current?.select(null); cloud.current?.overview(); }} className="shrink-0 text-sm text-gray-300 hover:text-cyan-400 px-3 py-1.5 rounded border border-white/10 hover:border-cyan-400/50 transition-colors">
               Whole cloud
             </button>
+            <label className="shrink-0 flex items-center gap-1.5 text-sm text-gray-300 cursor-pointer" title="Play a track as soon as you click it">
+              <input type="checkbox" checked={autoplay} onChange={(e) => toggleAutoplay(e.target.checked)} className="accent-cyan-400" /> Autoplay
+            </label>
           </div>
 
           <p className={`mt-3 text-sm ${status.error ? 'text-red-400' : 'text-gray-400'}`} role="status">
             {status.text || (list.length ? `${done < list.length ? `Analysing ${done} of ${list.length}… ` : `${list.length - (cloud.current?.hidden ?? 0)} tracks. `}` : '')}
-            {!status.text && list.length > 0 && 'Drag to spin · scroll or pinch to zoom · right-drag (two fingers) to move · click a dot.'}
+            {!status.text && list.length > 0 && 'Drag to spin · scroll or pinch to zoom · right-drag (two fingers) to move · click a dot · double-click to play.'}
           </p>
 
           <div className="mt-3 flex flex-col lg:flex-row gap-3">
@@ -229,6 +255,20 @@ export default function Cloud({ currentMix }: Props) {
                     {!easy.length && !nudge.length && <li className="text-gray-400">Nothing in this cloud mixes easily with it.</li>}
                   </ul>
                 </>
+              )}
+              {playingTrack && (
+                <div className="mt-3 pt-2 border-t border-white/10 shrink-0">
+                  <div className="flex items-center gap-2 text-xs">
+                    <button type="button" onClick={() => play(playingTrack)} aria-label={`Stop ${playingTrack.title}`}
+                      className="shrink-0 h-6 w-6 rounded-full flex items-center justify-center border text-cyan-400 border-cyan-400/60 bg-black/50">
+                      <svg viewBox="0 0 100 100" className="h-2.5 w-2.5" fill="currentColor" aria-hidden="true"><rect x="18" y="18" width="64" height="64" rx="8" /></svg>
+                    </button>
+                    <button type="button" onClick={() => cloud.current?.select(playingTrack.id)} className="min-w-0 flex-1 text-left truncate hover:text-cyan-300" title="Show it in the cloud">
+                      <span className="text-cyan-400">Playing:</span> <span className="text-white">{playingTrack.title}</span> <span className="text-gray-400">{playingTrack.artist}</span>
+                    </button>
+                  </div>
+                  <PreviewSeek audio={audio} className="mt-1" />
+                </div>
               )}
             </aside>
           </div>

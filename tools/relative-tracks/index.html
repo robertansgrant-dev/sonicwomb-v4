@@ -170,9 +170,10 @@
       <input type="text" id="cloudFind" list="cloudList" placeholder="Find a track in the cloud" aria-label="Find a track" style="flex:1;min-width:220px">
       <datalist id="cloudList"></datalist>
       <button id="cloudWhole">Whole cloud</button>
+      <label title="Play a track as soon as you click it"><input type="checkbox" id="cloudAuto"> Autoplay</label>
       <span id="cloudCount"></span>
     </div>
-    <div class="status">Drag to spin · scroll to zoom · right-drag to move · click a dot to select it · double-click to play</div>
+    <div class="status">Drag to spin · scroll to zoom · right-drag to move · click a dot to select it · double-click to play · ← → T S A keys once you've clicked in it</div>
     <div class="cloud-wrap">
       <div id="cloudBox"></div>
       <aside id="cloudSide"></aside>
@@ -499,7 +500,7 @@ function renderCollection() {
 }
 let renderTimer = null;
 function renderAll() { clearTimeout(renderTimer); renderTimer = setTimeout(renderNow, 60); }
-function renderNow() { renderDiscover(); renderCollection(); if (cloudPick) renderCloudSide(); }
+function renderNow() { renderDiscover(); renderCollection(); if (cloud) renderCloudSide(); }
 function renderWant() {
   $('wantCount').textContent = want.length;
   $('wantList').innerHTML = want.map(w => `<li>${esc(w.artist)} - ${esc(w.title)} <button data-unwant="${w.uid}" aria-label="Remove">×</button></li>`).join('');
@@ -599,8 +600,12 @@ let cloud = null, cloudPick = null, cloudShown = -1;
 function startCloud() {
   if (!window.TrackCloud) { $('cloudSide').textContent = "The 3D view (cloud.js) didn't load."; return; }
   if (!cloud) cloud = new TrackCloud($('cloudBox'), {
-    onSelect: (t, matches) => { cloudPick = t ? { uid: t.id, matches } : null; renderCloudSide(); },
-    onDouble: t => playUid(t.id),
+    onSelect: (t, matches, fresh) => {
+      cloudPick = t ? { uid: t.id, matches } : null;
+      if (t && fresh && $('cloudAuto').checked && playingId !== t.id) return playUid(t.id); // playUid redraws the panel
+      renderCloudSide();
+    },
+    onDouble: t => { if (playingId !== t.id) playUid(t.id); },
   });
   // Redraw only when the collection has changed
   if (cloudShown === coll.length) return;
@@ -613,14 +618,24 @@ function startCloud() {
   $('cloudList').innerHTML = list.map(t => `<option value="${esc(`${t.artist} - ${t.title}`)}">`).join('');
   renderCloudSide();
 }
+function nowPlaying() {
+  const t = playingId && tracks.get(playingId);
+  if (!t) return '';
+  return `<div style="margin-top:10px;padding-top:8px;border-top:1px solid #2f2f44;flex-shrink:0">
+    <div style="display:flex;gap:8px;align-items:center;font-size:13px">
+      <button data-play="${t.uid}" aria-label="Stop" style="padding:2px 8px">■</button>
+      <button data-cloudpick="${t.uid}" title="Show it in the cloud" style="border:0;background:none;padding:0;text-align:left;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+        <span style="color:var(--cyan)">Playing:</span> ${esc(t.title)} <span style="color:var(--dim)">${esc(t.artist)}</span></button>
+    </div>${seekBar(t)}</div>`;
+}
 function renderCloudSide() {
   const side = $('cloudSide');
   if (!cloudPick) {
-    side.innerHTML = `<b>How to read it</b>
+    side.innerHTML = `<div style="flex:1"><b>How to read it</b>
       <p><span style="color:var(--cyan)">Round the circle</span>: key, in Camelot order (1A … 12B on the floor), so neighbouring keys mix.</p>
       <p><span style="color:var(--cyan)">Out from the middle</span>: BPM, slow inside, fast outside.</p>
       <p><span style="color:var(--cyan)">Height and colour</span>: energy, E1 low to E10 high.</p>
-      <p>Click a dot: <span style="color:var(--cyan)">cyan lines</span> go to tracks that mix easily (in key, within 3% tempo), <span style="color:var(--amber)">amber</span> to ones that need a nudge (within 8%).</p>`;
+      <p>Click a dot: <span style="color:var(--cyan)">cyan lines</span> go to tracks that mix easily (in key, within 3% tempo), <span style="color:var(--amber)">amber</span> to ones that need a nudge (within 8%).</p></div>${nowPlaying()}`;
     return;
   }
   const t = tracks.get(cloudPick.uid);
@@ -644,9 +659,11 @@ function renderCloudSide() {
     <ul>${[...easy, ...nudge].map(m => `<li><button data-cloudpick="${m.track.id}">
       <span class="k" style="color:${m.tone === 'easy' ? 'var(--cyan)' : 'var(--amber)'}">${esc(m.track.camelot)}</span>
       <span class="n">${esc(m.track.title)} <span style="color:var(--dim)">${esc(m.track.artist)}</span></span>
-      <span style="color:var(--dim)">${m.tempo.toFixed(1)}%</span></button></li>`).join('') || '<li style="color:var(--dim)">Nothing in your collection mixes easily with it.</li>'}</ul>`;
+      <span style="color:var(--dim)">${m.tempo.toFixed(1)}%</span></button></li>`).join('') || '<li style="color:var(--dim)">Nothing in your collection mixes easily with it.</li>'}</ul>${nowPlaying()}`;
 }
 $('cloudWhole').onclick = () => { cloud?.select(null); cloud?.overview(); };
+$('cloudAuto').checked = store('rt-cloud-autoplay', false);
+$('cloudAuto').onchange = () => save('rt-cloud-autoplay', $('cloudAuto').checked);
 $('cloudFind').addEventListener('change', () => {
   const q = $('cloudFind').value.trim().toLowerCase();
   const hit = q && coll.find(t => `${t.artist} - ${t.title}`.toLowerCase() === q) || coll.find(t => `${t.artist} ${t.title}`.toLowerCase().includes(q));
