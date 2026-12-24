@@ -43,6 +43,20 @@ export default function Cloud({ currentMix }: Props) {
   const playingRef = useRef<number | null>(null);
   autoplayRef.current = autoplay;
   playingRef.current = playingId;
+  // Radio: when a track ends, play a random one that mixes with it (not one of the last 30)
+  const [radio, setRadio] = useState(false);
+  const radioRef = useRef(false);
+  radioRef.current = radio;
+  const recent = useRef<number[]>([]);
+  const lastPlayed = useRef<number | null>(null);
+  const radioNextRef = useRef<() => void>(() => {});
+  const radioFails = useRef(0);
+  // History for Undo / Next, like a browser's Back / Forward: the order tracks were played in and where we are in it
+  const played = useRef<number[]>([]);
+  const histPos = useRef(-1);
+  const goingBack = useRef(false);
+  const [hist, setHist] = useState({ back: false, forward: false });
+  const showHist = () => setHist({ back: histPos.current > 0, forward: histPos.current < played.current.length - 1 });
 
   useEffect(() => {
     fetchMixes().then((all) => setMixes(all.filter((m) => m.online !== 0 && (m.tracklist_items?.length ?? 0) >= 2))).catch(() => {});
@@ -61,7 +75,7 @@ export default function Cloud({ currentMix }: Props) {
     });
     cloud.current = c;
     const onOtherPlay = (e: Event) => { if (e.target !== audio) { audio.pause(); setPlayingId(null); } };
-    const onEnded = () => setPlayingId(null);
+    const onEnded = () => { if (radioRef.current) radioNextRef.current(); else setPlayingId(null); };
     document.addEventListener('play', onOtherPlay, true);
     audio.addEventListener('ended', onEnded);
     return () => {
@@ -128,6 +142,14 @@ export default function Cloud({ currentMix }: Props) {
     const click = ++playClick.current;
     if (playingId === t.id) { audio.pause(); setPlayingId(null); return; }
     setPlayingId(t.id);
+    lastPlayed.current = t.id;
+    if (!goingBack.current && played.current[histPos.current] !== t.id) {
+      // Something new after an Undo starts a new trail from there
+      played.current = [...played.current.slice(0, histPos.current + 1), t.id].slice(-200);
+      histPos.current = played.current.length - 1;
+      showHist();
+    }
+    recent.current = [t.id, ...recent.current.filter((id) => id !== t.id)].slice(0, 30);
     audio.pause();
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -137,15 +159,55 @@ export default function Cloud({ currentMix }: Props) {
         audio.src = url;
         document.querySelectorAll('audio').forEach((el) => el.pause()); // the site player
         await audio.play();
+        radioFails.current = 0;
         return;
       } catch (e) {
         if (click !== playClick.current || (e as Error).name === 'AbortError') return;
       }
     }
+    // On the radio, skip a track whose preview won't play (but don't loop for ever)
+    if (radioRef.current && ++radioFails.current < 5) { radioNextRef.current(); return; }
     setPlayingId(null);
     setStatus({ text: "Couldn't play that preview.", error: true });
   }, [audio, playingId]);
   playRef.current = play;
+
+  const playFromHistory = () => {
+    showHist();
+    const track = byId.current.get(played.current[histPos.current]);
+    if (!track) return;
+    goingBack.current = true;
+    try {
+      cloud.current?.select(track.id); // autoplay, when ticked, starts it from here
+      if (!autoplayRef.current) playRef.current(track);
+    } finally { goingBack.current = false; }
+  };
+  const radioBack = () => {
+    if (histPos.current <= 0) return;
+    histPos.current--;
+    playFromHistory();
+  };
+  const radioNext = () => {
+    // Forward again after an Undo
+    if (histPos.current < played.current.length - 1) { histPos.current++; playFromHistory(); return; }
+    if (!radioRef.current) return;
+    const from = lastPlayed.current ?? picked?.t.id ?? null;
+    const next = cloud.current?.relativeOf(from, new Set(recent.current));
+    const track = next ? byId.current.get(Number(next.id)) : undefined;
+    if (!track) { setPlayingId(null); return; }
+    cloud.current?.select(track.id); // autoplay, when ticked, starts it from here
+    if (!autoplayRef.current) playRef.current(track);
+  };
+  radioNextRef.current = radioNext;
+  const toggleRadio = () => {
+    const on = !radio;
+    setRadio(on);
+    radioRef.current = on;
+    if (on && playingId == null) {
+      if (picked) play(picked.t);
+      else radioNext();
+    }
+  };
   const toggleAutoplay = (on: boolean) => {
     setAutoplay(on);
     try { localStorage.setItem(AUTOPLAY, on ? '1' : '0'); } catch { /* storage blocked: just for this visit */ }
@@ -256,8 +318,21 @@ export default function Cloud({ currentMix }: Props) {
                   </ul>
                 </>
               )}
+              {/* Radio: keeps playing tracks that mix with the one before */}
+              <div className="mt-3 pt-2 border-t border-white/10 shrink-0 flex items-center gap-2 text-xs">
+                <button type="button" onClick={toggleRadio} aria-pressed={radio}
+                  title="Radio: when a track ends, play a random track that mixes with it"
+                  className={`${SMALL_BUTTON} !text-sm ${radio ? '!text-black !bg-cyan-400 !border-cyan-400' : ''}`}>
+                  📻 Radio{radio ? ' on' : ''}
+                </button>
+                <button type="button" onClick={radioBack} disabled={!hist.back} title="Undo: back to the track before"
+                  className={`${SMALL_BUTTON} !text-sm disabled:opacity-40 disabled:pointer-events-none`}>↶ Undo</button>
+                <button type="button" onClick={radioNext} disabled={!radio && !hist.forward} title="Next: forward again after an Undo, otherwise another track that mixes with this one"
+                  className={`${SMALL_BUTTON} !text-sm disabled:opacity-40 disabled:pointer-events-none`}>⏭ Next</button>
+                <span className="text-gray-500 leading-tight">{radio ? 'plays a track that mixes with each one' : 'random tracks that mix'}</span>
+              </div>
               {playingTrack && (
-                <div className="mt-3 pt-2 border-t border-white/10 shrink-0">
+                <div className="mt-2 shrink-0">
                   <div className="flex items-center gap-2 text-xs">
                     <button type="button" onClick={() => play(playingTrack)} aria-label={`Stop ${playingTrack.title}`}
                       className="shrink-0 h-6 w-6 rounded-full flex items-center justify-center border text-cyan-400 border-cyan-400/60 bg-black/50">

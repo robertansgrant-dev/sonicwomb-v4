@@ -20,3 +20,7 @@ tools/relative-tracks/collection.json
 tools/relative-tracks/collection.tmp
 tools/relative-tracks/settings.json
 tools/relative-tracks/relative-tracks.log
+tools/relative-tracks/deezer_genres.json
+tools/relative-tracks/rekordbox-backups/
+tools/relative-tracks/wantlists.json
+tools/relative-tracks/wantlists.tmp

@@ -56,8 +56,9 @@ def line_for(content) -> tuple[str, str]:
     return artist, title or "Unknown"
 
 
-def read_sessions(folder: str):
-    """[(name, date, [(artist, title), ...])] newest first, sessions with no tracks left out."""
+def read_sessions(folder: str, with_paths: bool = False):
+    """[(name, date, [(artist, title), ...])] newest first, sessions with no tracks left out.
+    with_paths: (artist, title, file path) instead, and the session id first: (id, name, date, tracks)."""
     import logging
     import warnings
     # pyrekordbox warns that rekordbox is running (fine: this reads a copy) and about renamed classes
@@ -72,14 +73,16 @@ def read_sessions(folder: str):
         sessions = []
         for h in db.get_history().all():
             songs = sorted(h.Songs, key=lambda s: s.TrackNo or 0)
-            if songs:
+            if songs and with_paths:
+                sessions.append((h.ID, h.Name, h.DateCreated, [(*line_for(s.Content), (s.Content.FolderPath if s.Content else "") or "") for s in songs]))
+            elif songs:
                 sessions.append((h.Name, h.DateCreated, [line_for(s.Content) for s in songs]))
     finally:
         engine = db.session.get_bind() if db.session is not None else None
         db.close()
         if engine is not None:
             engine.dispose()  # lets go of the copied file, so it can be deleted
-    sessions.sort(key=lambda s: str(s[1]), reverse=True)
+    sessions.sort(key=lambda s: str(s[2 if with_paths else 1]), reverse=True)
     return sessions
 
 

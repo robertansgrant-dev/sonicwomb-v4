@@ -152,8 +152,9 @@ export class TrackCloud {
   private onSelect?: (t: CloudTrack | null, matches: CloudMatch[], fresh: boolean) => void;
   private onDouble?: (t: CloudTrack) => void;
   private turn: { from: THREE.Spherical; to: THREE.Spherical; start: number } | null = null;
-  private facing = 7; // the Camelot segment nearest the viewer (the camera starts in front of 7A / 7B)
-  private viewMode: CloudView | 'free' = 'angle';
+  private facing = 6; // the Camelot segment nearest the viewer (starts with 6A / 6B at the bottom, 12 at the top)
+  private viewMode: CloudView | 'free' = 'top';
+  private untouched = true; // still in the opening view: refitted to the box when it changes size
   private facingLabel!: HTMLSpanElement;
   private bar!: HTMLDivElement;
   private viewButtons: Partial<Record<CloudView, HTMLButtonElement>> = {};
@@ -171,16 +172,15 @@ export class TrackCloud {
     box.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
-    this.camera.position.set(0, 11, 26);
+    // Opens looking straight down on the key wheel like a clock face: 12 at the top, 6 at the bottom
+    this.camera.position.copy(CENTRE).add(new THREE.Vector3().setFromSpherical(new THREE.Spherical(31, 0.0005, Math.PI - (5 / 12) * Math.PI * 2)));
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.copy(CENTRE);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.minDistance = 2;
     this.controls.maxDistance = 70;
-    this.controls.autoRotate = true; // until the first drag
-    this.controls.autoRotateSpeed = 0.5;
-    this.controls.addEventListener('start', () => { this.controls.autoRotate = false; this.flight = null; this.turn = null; this.setMode('free'); });
+    this.controls.addEventListener('start', () => { this.untouched = false; this.flight = null; this.turn = null; this.setMode('free'); });
 
     this.tip = document.createElement('div');
     Object.assign(this.tip.style, {
@@ -277,7 +277,7 @@ export class TrackCloud {
     bar.appendChild(this.facingLabel);
     button('▶', 'Turn one Camelot segment (→)', () => this.step(-1));
     this.box.appendChild(bar);
-    this.setMode('angle');
+    this.setMode('top');
   }
 
   private setMode(mode: CloudView | 'free') {
@@ -302,7 +302,7 @@ export class TrackCloud {
     while (t - from.theta > Math.PI) t -= Math.PI * 2;
     while (t - from.theta < -Math.PI) t += Math.PI * 2;
     this.turn = { from, to: new THREE.Spherical(from.radius, phi, t), start: performance.now() };
-    this.controls.autoRotate = false;
+    this.untouched = false;
     this.flight = null;
   }
 
@@ -376,6 +376,22 @@ export class TrackCloud {
 
   tracks(): CloudTrack[] { return this.shown.map((s) => s.t); }
 
+  /** The matches for a track in the cloud (by id), as for a selection: easy mixes first, then tempo nudges. */
+  matchesFor(id: string | number): CloudMatch[] {
+    const hit = this.shown.find((s) => s.t.id === id);
+    return hit ? this.matches(hit.t) : [];
+  }
+
+  /** A random track to play after `id` (radio): one that mixes easily, or failing that one needing a tempo nudge,
+   * avoiding `recent`; when nothing relates, any track in the cloud. */
+  relativeOf(id: string | number | null, recent: Set<string | number>): CloudTrack | null {
+    const pick = <T,>(list: T[]) => (list.length ? list[Math.floor(Math.random() * list.length)] : null);
+    const found = id == null ? [] : this.matchesFor(id).filter((m) => !recent.has(m.track.id));
+    const easy = found.filter((m) => m.tone === 'easy').map((m) => m.track);
+    const nudge = found.filter((m) => m.tone === 'nudge').map((m) => m.track);
+    return pick(easy) ?? pick(nudge) ?? pick(this.shown.map((s) => s.t).filter((t) => t.id !== id && !recent.has(t.id)));
+  }
+
   matches(t: CloudTrack): CloudMatch[] {
     const out: CloudMatch[] = [];
     for (const { t: o } of this.shown) {
@@ -426,7 +442,7 @@ export class TrackCloud {
     this.ring.position.copy(hit.p);
     this.ring.visible = true;
     if (fly) this.flight = { from: this.controls.target.clone(), to: hit.p.clone(), start: performance.now() };
-    this.controls.autoRotate = false;
+    this.untouched = false;
     this.onSelect?.(hit.t, found, fresh);
   }
 
@@ -483,7 +499,7 @@ export class TrackCloud {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     // Before the first drag: stand back far enough to see the whole wheel, further on narrow (phone) screens
-    if (this.controls.autoRotate) {
+    if (this.untouched) {
       const dir = this.camera.position.clone().sub(this.controls.target).normalize();
       this.camera.position.copy(this.controls.target).addScaledVector(dir, 31 / Math.min(1, Math.pow(w / h, 0.75)));
     }
@@ -495,6 +511,7 @@ export class TrackCloud {
 
   private loop = () => {
     this.frame = requestAnimationFrame(this.loop);
+    if (!this.box.offsetParent) return; // hidden (another tab is showing): don't draw
     if (this.flight) {
       const k = Math.min(1, (performance.now() - this.flight.start) / 700);
       const ease = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;

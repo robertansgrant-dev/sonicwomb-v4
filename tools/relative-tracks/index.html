@@ -21,14 +21,19 @@
   #winbar button.x:hover { background: #e81123; color: #fff; }
   #winbar svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1; fill: none; shape-rendering: crispEdges; }
   #winbar.windowed .full-only { display: none; }
-  header { padding: 18px 16px 4px; max-width: 1200px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: end; gap: 8px 20px; }
+  /* No scroll bar down the right of the window: the page still scrolls with the wheel */
+  html { scrollbar-width: none; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
+  body.fit main { padding-bottom: 0; }
+  body.fit { overflow: hidden; }
+  header { padding: 18px 16px 4px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: end; gap: 8px 20px; }
   h1 { margin: 0; font-size: 26px; letter-spacing: 1px;
        background: linear-gradient(90deg, var(--cyan), var(--magenta)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .sub { color: var(--dim); font-size: 13px; }
-  .tabs { display: flex; gap: 6px; max-width: 1200px; margin: 10px auto 0; padding: 0 16px; }
+  .tabs { display: flex; gap: 6px; margin: 10px auto 0; padding: 0 16px; }
   .tab { border-radius: 10px 10px 0 0; border-bottom: 0; padding: 8px 16px; color: var(--dim); }
   .tab.on { color: var(--text); background: var(--panel); border-color: var(--cyan); }
-  main { max-width: 1200px; margin: 0 auto; padding: 0 16px 140px; border-top: 1px solid #2a2a3c; }
+  main { margin: 0 auto; padding: 0 16px 140px; border-top: 1px solid #2a2a3c; }
   .search { display: flex; gap: 8px; margin: 14px 0 8px; align-items: flex-start; }
   textarea, input[type=text] { background: var(--panel); color: var(--text); border: 1px solid #2a2a3c; border-radius: 10px; padding: 10px 12px; font: inherit; min-width: 0; }
   textarea { flex: 1; min-height: 44px; height: 44px; resize: vertical; }
@@ -46,10 +51,75 @@
   h2 { font-size: 16px; margin: 18px 0 8px; color: var(--dim); font-weight: 600; }
   h2 b { color: var(--text); }
   .cloud-wrap { display: flex; gap: 12px; align-items: stretch; }
-  #cloudBox { flex: 1; min-width: 0; height: 72vh; min-height: 380px; border-radius: 12px; border: 1px solid #2f2f44;
+  #cloudBox { flex: 1; min-width: 0; height: 72vh; min-height: 300px; border-radius: 12px; border: 1px solid #2f2f44;
               background: radial-gradient(ellipse at center, #10102a, #050508); overflow: hidden; }
   #cloudSide { width: 320px; flex-shrink: 0; background: var(--panel); border: 1px solid #2f2f44; border-radius: 12px; padding: 12px;
-               height: 72vh; min-height: 380px; display: flex; flex-direction: column; font-size: 14px; }
+               height: 72vh; min-height: 300px; display: flex; flex-direction: column; font-size: 14px; }
+  /* Genre picker: tick boxes, so several similar genres can go together */
+  .src { font-size: 10px; font-weight: 700; color: var(--dim); border: 1px solid #3a3a52; border-radius: 3px; padding: 0 2px; margin-left: 3px; vertical-align: 1px; cursor: help; }
+  .src.rb { color: #fda4af; border-color: #fda4af66; }
+  .row .num, .row .wide { white-space: nowrap; }
+  .stars { color: var(--amber); letter-spacing: 1px; font-size: 12px; }
+  .id-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 12px; }
+  @media (max-width: 1000px) { .id-grid { grid-template-columns: 1fr; } }
+  .id-panel { background: var(--panel); border: 1px solid #2f2f44; border-radius: 12px; padding: 14px; min-width: 0; }
+  .id-panel h2 { margin: 0 0 6px; font-size: 16px; }
+  .id-row { display: flex; gap: 8px; margin: 8px 0; align-items: center; }
+  .id-row button { white-space: nowrap; }
+  .id-row input { flex: 1; }
+  .id-log { background: #05050a; border: 1px solid #23233a; border-radius: 8px; height: max(260px, calc(100vh - 535px)); overflow-y: auto; padding: 8px;
+            font: 12px/1.45 Consolas, monospace; color: #b8b8cc; white-space: pre-wrap; margin-top: 8px; }
+  .id-out { width: 100%; height: max(300px, calc(100vh - 445px)); margin-top: 8px; font: 13px/1.45 Consolas, monospace; }
+  .id-list { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+  .id-list button { text-align: left; border: 0; background: none; padding: 5px 8px; border-radius: 6px; display: flex; gap: 8px; }
+  .id-list button:hover { background: var(--panel2); }
+  .id-list .d { color: var(--dim); font-size: 12px; margin-left: auto; white-space: nowrap; }
+  /* Set analysis (Rekordbox tracklist): tracks, and the change between each pair coloured by fit */
+  #rbAnalysis { overflow-y: auto; margin-top: 8px; padding-right: 4px; }
+  .an-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-bottom: 8px; font-size: 14px; }
+  .an-score { font-weight: 700; font-size: 18px; }
+  .an-track { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; background: var(--panel2); border: 1px solid transparent; }
+  .an-track.bad { border-color: #f8717188; background: #2a1418; }
+  .an-track .nm { min-width: 0; flex: 1; }
+  .an-track .nm div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .an-track .facts { white-space: nowrap; font-size: 13px; color: var(--dim); }
+  .an-track .play { position: static; margin: 0; width: 28px; height: 28px; flex-shrink: 0; background: #0006; }
+  .an-step { display: flex; gap: 10px; align-items: flex-start; margin: 2px 0 2px 22px; padding: 4px 0 4px 14px; border-left: 3px solid; font-size: 13px; }
+  .an-step .pct { font-weight: 700; min-width: 42px; }
+  .an-step .why { color: var(--dim); }
+  .an-sugg { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+  .an-sugg .lbl { font-size: 12px; color: var(--dim); }
+  .an-sugg .chip { display: flex; gap: 8px; align-items: center; font-size: 13px; background: #0004; border-radius: 6px; padding: 2px 6px; cursor: default; }
+  .an-sugg .chip .play { position: static; margin: 0; width: 22px; height: 22px; flex-shrink: 0; background: #0006; }
+  .pmark { color: var(--cyan); font-weight: 700; margin-right: 4px; }
+  .was-played { opacity: .62; }
+  .pl-group { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 8px 6px 2px; }
+  .pl-transport { display: flex; gap: 8px; align-items: center; margin-top: 12px; padding: 8px 12px; background: var(--panel);
+                  border: 1px solid #2f2f44; border-radius: 12px; }
+  .pl-transport button { padding: 4px 10px; font-size: 15px; }
+  .pl-transport .now { min-width: 0; flex: 0 1 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .pl-transport .seek { flex: 1; margin: 0; }
+  .pl-row { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; font-size: 14px; }
+  .pl-row:hover { background: var(--panel2); }
+  .pl-row .nm { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pl-row .facts { white-space: nowrap; font-size: 13px; color: var(--dim); }
+  .pl-row .play { position: static; margin: 0; width: 26px; height: 26px; flex-shrink: 0; background: #0006; }
+  .pl-row .mv { padding: 1px 7px; }
+  .bpmrange { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .bpmrange input { width: 66px; background: var(--panel); color: var(--text); border: 1px solid #2f2f44; border-radius: 8px; padding: 5px 6px; font: inherit; }
+  .bpmrange input:focus { outline: 2px solid var(--cyan); border-color: transparent; }
+  .genres { position: relative; }
+  .genres summary { list-style: none; cursor: pointer; background: var(--panel); border: 1px solid #2f2f44; border-radius: 8px; padding: 5px 10px; white-space: nowrap; }
+  .genres summary::-webkit-details-marker { display: none; }
+  .genres[open] summary { border-color: var(--cyan); }
+  .genres .gpanel { position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; width: 300px; background: var(--panel); border: 1px solid #2f2f44;
+                    border-radius: 10px; padding: 8px; box-shadow: 0 10px 30px #000a; }
+  .genres .gsearch { width: 100%; margin-bottom: 6px; }
+  .genres .gbtns { display: flex; gap: 6px; margin-bottom: 6px; }
+  .genres .glist { max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; }
+  .genres .glist label { display: flex; gap: 8px; align-items: center; padding: 3px 4px; border-radius: 6px; color: var(--text); }
+  .genres .glist label:hover { background: var(--panel2); }
+  .genres .glist .n { margin-left: auto; color: var(--dim); font-size: 12px; }
   #cloudSide h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 12px 0 4px; }
   #cloudSide ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; }
   #cloudSide li button { width: 100%; text-align: left; display: flex; gap: 8px; border: 0; background: none; padding: 4px 6px; border-radius: 6px; font-size: 13px; }
@@ -117,10 +187,7 @@
     .row .meta { grid-column: 2; font-size: 12px; }
   }
   @media (min-width: 641px) { .row .meta { display: none; } }
-  #want { position: fixed; right: 12px; bottom: 12px; left: 12px; max-width: 420px; margin-left: auto; background: var(--panel2);
-          border: 1px solid #34344c; border-radius: 12px; padding: 10px 12px; box-shadow: 0 6px 30px #000c; z-index: 5; }
-  #want summary { cursor: pointer; font-weight: 600; }
-  #wantList { max-height: 40vh; overflow: auto; margin: 8px 0; padding-left: 20px; font-size: 14px; }
+  #wantList { margin: 8px 0; padding-left: 24px; font-size: 15px; }
   #wantList li { margin: 3px 0; }
   #wantList button { font-size: 11px; padding: 0 5px; margin-left: 6px; }
   .help { color: var(--dim); font-size: 13px; max-width: 780px; }
@@ -142,6 +209,10 @@
   <button class="tab on" data-tab="discover" role="tab">Discover</button>
   <button class="tab" data-tab="collection" role="tab">My collection <span id="collCount" class="num"></span></button>
   <button class="tab" data-tab="cloud" role="tab">Cloud</button>
+  <button class="tab" data-tab="identify" role="tab">Identify tracks</button>
+  <button class="tab" data-tab="rekordbox" role="tab">Rekordbox tracklist</button>
+  <button class="tab" data-tab="playlists" role="tab">Rekordbox playlists <span id="plCount" class="num"></span></button>
+  <button class="tab" data-tab="want" role="tab">♥ <span id="wantTabName">Want list</span> <span id="wantCount" class="num">0</span></button>
 </nav>
 <main>
   <section id="tab-discover">
@@ -183,15 +254,126 @@
     <div class="toolbar">
       <input type="text" id="cloudFind" list="cloudList" placeholder="Find a track in the cloud" aria-label="Find a track" style="flex:1;min-width:220px">
       <datalist id="cloudList"></datalist>
-      <label>Genre <select id="cloudGenre"><option value="">All genres</option></select></label>
+      <details class="genres"><summary>Genres: <b class="gl">All genres</b> ▾</summary>
+        <div class="gpanel"><input type="text" class="gsearch" placeholder="Find a genre" aria-label="Find a genre">
+          <div class="gbtns"><button type="button" data-gall>All</button><button type="button" data-gnone>None</button></div>
+          <div class="glist"></div></div></details>
+      <span class="bpmrange" title="Only tracks in this tempo range (leave a box empty for no limit)">BPM
+        <input type="number" class="bmin" min="40" max="250" step="1" placeholder="from" aria-label="BPM from"> –
+        <input type="number" class="bmax" min="40" max="250" step="1" placeholder="to" aria-label="BPM to"></span>
+      <details class="genres starpick" title="rekordbox star rating"><summary>Stars: <b class="sl">any</b> ▾</summary>
+        <div class="gpanel" style="width:220px"><div class="gbtns"><button type="button" data-sall>All</button><button type="button" data-snone>None</button></div>
+          <div class="glist slist"></div></div></details>
       <button id="cloudWhole">Whole cloud</button>
       <label title="Play a track as soon as you click it"><input type="checkbox" id="cloudAuto"> Autoplay</label>
+      <span id="playedInfo" style="color:var(--dim);font-size:13px;white-space:nowrap"></span>
       <span id="cloudCount"></span>
     </div>
     <div class="status">Drag to spin · scroll to zoom · right-drag to move · click a dot to select it · double-click to play · ← → T S A keys once you've clicked in it</div>
     <div class="cloud-wrap">
       <div id="cloudBox"></div>
       <aside id="cloudSide"></aside>
+    </div>
+  </section>
+
+  <section id="tab-identify" hidden>
+    <div class="id-grid">
+      <div class="id-panel">
+        <h2>Identify with Shazam</h2>
+        <p class="help">A mix file, or a link (sonicwomb.com, Mixcloud, SoundCloud, YouTube…). Shazam only takes about 3 samples a
+          minute, so an hour-long mix takes 40–70 minutes: carry on using the other tabs meanwhile. Stop keeps what's been found.</p>
+        <div class="id-row">
+          <input type="text" id="idSource" placeholder="Z:\__My Mixes\…\mix.mp3  or  https://www.sonicwomb.com/mix/10" aria-label="Mix file or link">
+          <button class="primary" id="idStart">Identify</button>
+          <button id="idStop" hidden>Stop</button>
+        </div>
+        <div class="bar" id="idBar" hidden><div style="width:0"></div></div>
+        <div class="status" id="idStatus"></div>
+        <details id="idMixesBox"><summary>Your mixes</summary><div class="id-list" id="idMixes"></div></details>
+        <div class="id-log" id="idLog" aria-live="polite"></div>
+      </div>
+      <div class="id-panel">
+        <h2>Tracklist</h2>
+        <p class="help">Paste into Admin: edit the mix, click Paste from Mixcloud and press Ctrl+V.</p>
+        <textarea id="idOut" class="id-out" readonly placeholder="The tracklist appears here"></textarea>
+        <div class="id-row"><button id="idCopy">Copy tracklist</button><span class="status" id="idSaved"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-rekordbox" hidden>
+    <div class="id-grid">
+      <div class="id-panel">
+        <h2>rekordbox History</h2>
+        <p class="help">Every session rekordbox logged, newest first. Exact for anything you played on rekordbox's decks
+          (tracks played some other way aren't in it). Read from a copy of rekordbox's library, so it can stay open.</p>
+        <div class="id-row"><button id="rbReload">Read again</button><span class="status" id="rbStatus"></span></div>
+        <div class="id-list" id="rbSessions" style="max-height:calc(100vh - 425px)"><span class="help">Loading…</span></div>
+      </div>
+      <div class="id-panel">
+        <h2 id="rbTitle">Tracklist</h2>
+        <p class="help">Paste into Admin: edit the mix, click Paste from Mixcloud and press Ctrl+V.</p>
+        <textarea id="rbOut" class="id-out" style="height:calc(100vh - 450px)" readonly placeholder="Pick a session"></textarea>
+        <div id="rbAnalysis" style="height:calc(100vh - 450px)" hidden></div>
+        <div class="id-row"><button id="rbCopy">Copy tracklist</button><button id="rbSave">Save to Downloads</button>
+          <button id="rbAnalyse" class="primary" title="How well each track goes into the next: key, tempo and energy">Analyse</button>
+          <span class="status" id="rbSaved"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-playlists" hidden>
+    <div class="pl-transport" id="plTransport">
+      <button data-tr="prev" title="Previous track in the list">⏮</button>
+      <button data-tr="play" id="trPlay" title="Play / pause">▶</button>
+      <button data-tr="next" title="Next track in the list">⏭</button>
+      <span class="now" id="trNow"></span>
+      <div class="seek"><span class="pos"></span><input type="range" min="0" max="30" step="0.1" value="0" data-seek aria-label="Seek"><span class="len"></span></div>
+    </div>
+    <div class="id-grid">
+      <div class="id-panel">
+        <h2>Your rekordbox playlists</h2>
+        <p class="help">Read from a copy of rekordbox's library. Click one to see it; Analyse checks how it flows.</p>
+        <div class="id-row"><button id="plReload">Read again</button><span class="status" id="plStatus"></span></div>
+        <div class="id-list" id="plList" style="max-height:28vh"></div>
+        <h2 id="plShowTitle" style="margin-top:10px">&nbsp;</h2>
+        <div class="id-row" id="plShowBtns" hidden><button id="plShowAnalyse">Analyse</button><button id="plCopyNew">Copy into new playlist</button></div>
+        <div id="plShow" style="height:calc(100vh - 28vh - 440px);overflow-y:auto"></div>
+        <div id="plShowAnalysis" style="height:calc(100vh - 28vh - 440px);overflow-y:auto;padding-right:4px" hidden></div>
+      </div>
+      <div class="id-panel">
+        <h2>New playlist</h2>
+        <p class="help">Add tracks with <b>+ Playlist</b> (Cloud, My collection, Analyse suggestions, Want list) or the box below.
+          Save writes it into rekordbox, in a "Relative Tracks" folder: close rekordbox first. A backup of rekordbox's library is made every time.</p>
+        <div class="id-row"><input type="text" id="plName" placeholder="Playlist name" aria-label="Playlist name"></div>
+        <div class="id-row"><input type="text" id="plFind" list="plFindList" placeholder="Add a track from your collection" aria-label="Add a track">
+          <datalist id="plFindList"></datalist><button id="plFindAdd">Add</button></div>
+        <div id="plBuild" style="height:calc(100vh - 600px);overflow-y:auto"></div>
+        <div id="plBuildAnalysis" style="height:calc(100vh - 600px);overflow-y:auto;padding-right:4px" hidden></div>
+        <div class="id-row"><button id="plAnalyse">Analyse</button><button id="plClear">Clear</button>
+          <button class="primary" id="plSave">Save to rekordbox</button><button id="plSaveAs">Save as…</button></div>
+        <div class="id-row" id="plSaveAsRow" hidden>
+          <input type="text" id="plAsName" placeholder="Name in rekordbox" aria-label="Name in rekordbox">
+          <label style="white-space:nowrap">in <select id="plAsFolder" aria-label="rekordbox folder"></select></label>
+          <button class="primary" id="plAsGo">Save</button><button id="plAsCancel">Cancel</button></div>
+        <div class="status" id="plSaved"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-want" hidden>
+    <div class="id-panel" style="margin-top:12px;max-width:900px">
+      <h2>♥ Want lists</h2>
+      <p class="help">Keep a list per set you're building. ☆ Want anywhere in the app adds to the list picked here.
+        Lists are saved in a file beside the app (wantlists.json), so unfinished ones are there next time.</p>
+      <div class="id-row">
+        <select id="wantPick" aria-label="Want list" style="min-width:260px"></select>
+        <button id="wantNew">New list</button><button id="wantRename">Rename</button><button id="wantDelete">Delete</button>
+        <span class="status" id="wantInfo"></span>
+      </div>
+      <ol id="wantList"></ol>
+      <div class="id-row"><button id="copyWant">Copy list</button> <button id="clearWant">Clear</button>
+        <button id="wantToPlaylist" title="Tracks from your collection go into the new rekordbox playlist">Add all to playlist</button></div>
     </div>
   </section>
 
@@ -203,10 +385,20 @@
     </div>
     <div class="bar" id="scanBar" hidden><div style="width:0"></div></div>
     <div class="status" id="scanStatus"></div>
+    <div class="status" id="sourcesStatus" style="font-size:13px"></div>
     <div id="current"></div>
     <div class="toolbar">
       <input type="text" id="filter" placeholder="Filter by artist, title, album, genre, key (8A) or BPM" aria-label="Filter" style="flex:1;min-width:220px">
-      <label>Genre <select id="collGenre"><option value="">All genres</option></select></label>
+      <details class="genres"><summary>Genres: <b class="gl">All genres</b> ▾</summary>
+        <div class="gpanel"><input type="text" class="gsearch" placeholder="Find a genre" aria-label="Find a genre">
+          <div class="gbtns"><button type="button" data-gall>All</button><button type="button" data-gnone>None</button></div>
+          <div class="glist"></div></div></details>
+      <span class="bpmrange" title="Only tracks in this tempo range (leave a box empty for no limit)">BPM
+        <input type="number" class="bmin" min="40" max="250" step="1" placeholder="from" aria-label="BPM from"> –
+        <input type="number" class="bmax" min="40" max="250" step="1" placeholder="to" aria-label="BPM to"></span>
+      <details class="genres starpick" title="rekordbox star rating"><summary>Stars: <b class="sl">any</b> ▾</summary>
+        <div class="gpanel" style="width:220px"><div class="gbtns"><button type="button" data-sall>All</button><button type="button" data-snone>None</button></div>
+          <div class="glist slist"></div></div></details>
       <label>Sort <select id="collSort">
         <option value="artist">Artist</option>
         <option value="title">Title</option>
@@ -223,11 +415,6 @@
        Keys come from your files' tags where they have one (rekordbox / Mixed In Key analyse the full track), otherwise from the audio.</p>
   </section>
 </main>
-<details id="want">
-  <summary>♥ Want list (<span id="wantCount">0</span>)</summary>
-  <ol id="wantList"></ol>
-  <button id="copyWant">Copy list</button> <button id="clearWant">Clear</button>
-</details>
 <audio id="audio" preload="none"></audio>
 <script src="/cloud.js"></script>
 <script>
@@ -246,13 +433,57 @@ let shown = 150;
 
 function store(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
 function save(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }
-let want = store('rt-want2', []);
+let want = store('rt-want2', []); // the list being added to (wantBook.current)
+let wantBook = { current: 'Want list', lists: { 'Want list': { items: want, changed: '' } } };
+const nowStamp = () => new Date().toISOString().slice(0, 16).replace('T', ' ');
+function saveWant() {
+  wantBook.lists[wantBook.current] = { items: want, changed: nowStamp() };
+  save('rt-want2', want); // a copy in the browser too
+  api('/api/wantlists/save', wantBook).catch(e => toast(`Couldn't save the want lists: ${e.message}`, true));
+}
+// Lists come from the file beside the app; the first time, the old single list becomes "Want list"
+api('/api/wantlists').then(book => {
+  if (book && book.lists && Object.keys(book.lists).length) {
+    wantBook = book;
+    if (!wantBook.lists[wantBook.current]) wantBook.current = Object.keys(wantBook.lists)[0];
+    want = wantBook.lists[wantBook.current].items || [];
+  } else {
+    wantBook = { current: 'Want list', lists: { 'Want list': { items: want, changed: nowStamp() } } };
+    if (want.length) saveWant();
+  }
+  renderWant(); renderAll();
+}).catch(() => {});
+function switchWant(name) {
+  wantBook.lists[wantBook.current] = { items: want, changed: (wantBook.lists[wantBook.current] || {}).changed || nowStamp() };
+  wantBook.current = name;
+  want = (wantBook.lists[name] || { items: [] }).items;
+  api('/api/wantlists/save', wantBook).catch(() => {});
+  save('rt-want2', want);
+  renderWant(); renderNow();
+}
 
 async function api(path, body) {
   const res = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
   const data = await res.json().catch(() => ({ error: `Server answered ${res.status}` }));
   if (!res.ok || data.error) throw new Error(data.error || `Server answered ${res.status}`);
   return data;
+}
+// A short message at the bottom of the window, whichever tab is showing
+let toastTimer = null;
+function toast(text, error) {
+  let t = document.getElementById('toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'toast';
+    Object.assign(t.style, { position: 'fixed', left: '50%', bottom: '18px', transform: 'translateX(-50%)', zIndex: 60, padding: '8px 14px',
+      borderRadius: '10px', background: 'var(--panel2)', border: '1px solid #3a3a52', boxShadow: '0 6px 24px #000a', fontSize: '14px' });
+    document.body.appendChild(t);
+  }
+  t.textContent = text;
+  t.style.color = error ? 'var(--red)' : 'var(--text)';
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
 }
 function status(text, error) { const s = $('status'); s.textContent = text || ''; s.className = 'status' + (error ? ' error' : ''); }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -261,7 +492,9 @@ function clock(s) { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s 
 function addDeezer(list) {
   return list.map(t => { const u = { ...t, uid: 'd' + t.id }; tracks.set(u.uid, u); return u; });
 }
+let collVersion = 0;
 function addCollection(list) {
+  collVersion++;
   coll = list.map(r => {
     const u = { ...r, uid: 'c' + r.id, cover: '', preview: `/api/file?id=${r.id}`, link: '' };
     tracks.set(u.uid, u);
@@ -368,9 +601,22 @@ function facts(r) {
   const bpm = !r.bpm ? 'BPM ?'
     : r.bpm_alt ? `<b>${r.bpm}</b> BPM <span class="unsure">(or ${r.bpm_alt})</span>`
     : `<b>${r.bpm}</b> BPM${!r.bpm_sure ? ' <span class="unsure">(unsure)</span>' : ''}`;
-  const from = r.key_from === 'tag' ? ' title="Key from the file\'s tag"' : '';
-  const key = r.key ? `<span${from}><b>${esc(r.camelot)}</b> ${esc(r.key)}${r.key_confidence === 'low' ? ' <span class="unsure">(unsure)</span>' : ''}</span>` : 'key ?';
-  return `<span>${bpm}</span>${key}${energyBadge(r.energy)}`;
+  const key = r.key ? `<span><b>${esc(r.camelot)}</b> ${esc(r.key)}${r.key_confidence === 'low' ? ' <span class="unsure">(unsure)</span>' : ''}${srcMark(r.key_from, r.key_sources, 'key')}</span>` : 'key ?';
+  return `<span>${bpm}${srcMark(r.bpm_sources ? r.bpm_from : null, r.bpm_sources, 'bpm')}</span>${key}${energyBadge(r.energy)}${r.rating ? starsOf(r) : ''}`;
+}
+const SOURCE_NAMES = { rekordbox: 'rekordbox', tag: "the file's tag", audio: 'measured by this app' };
+const SOURCE_MARKS = { rekordbox: 'R', tag: 'T', audio: 'M' };
+function srcMark(from, all, what) {
+  if (!from) return '';
+  const lines = (all || []).map(x => `${SOURCE_NAMES[x.from] || x.from}: ${what === 'bpm' ? x.bpm : `${x.camelot} ${x.key}`}`);
+  const title = `${what === 'bpm' ? 'BPM' : 'Key'} from ${SOURCE_NAMES[from] || from}` + (lines.length > 1 ? `\n${lines.join('\n')}` : '');
+  return `<span class="src${from === 'rekordbox' ? ' rb' : ''}" title="${esc(title)}">${SOURCE_MARKS[from] || '?'}</span>`;
+}
+function starsOf(t) { return t.rating ? `<span class="stars" title="rekordbox rating">${'★'.repeat(t.rating)}</span>` : ''; }
+function genresText(t) {
+  const g = t.genres || [];
+  if (!g.length) return '';
+  return `<span style="opacity:.65"${t.genre_from === 'deezer' ? ' title="Genre from Deezer (the file has no genre tag)"' : ''}>· ${esc(g.join(' / '))}${t.genre_from === 'deezer' ? ' <span class="src">D</span>' : ''}</span>`;
 }
 function links(t) {
   const q = encodeURIComponent(`${t.artist} ${t.title}`);
@@ -386,10 +632,43 @@ function playButton(t) {
 }
 function seekBar(t) {
   if (playingId !== t.uid) return '';
-  const d = audio.duration && isFinite(audio.duration) ? audio.duration : 0;
-  return `<div class="seek"><span class="pos">${clock(audio.currentTime)}</span>
-    <input type="range" min="0" max="${d || 30}" step="0.1" value="${audio.currentTime}" data-seek aria-label="Seek">
-    <span class="len">${clock(d)}</span></div>`;
+  return `<div class="seek"><span class="pos"></span>
+    <input type="range" min="0" max="30" step="0.1" value="0" data-seek aria-label="Seek">
+    <span class="len"></span></div>`;
+}
+function updateSeeks() {
+  const d = isFinite(audio.duration) ? audio.duration : 0;
+  document.querySelectorAll('.seek').forEach(s => {
+    s.querySelector('.pos').textContent = clock(audio.currentTime);
+    s.querySelector('.len').textContent = clock(d);
+    const r = s.querySelector('input');
+    r.max = d || 30;
+    if (document.activeElement !== r) r.value = audio.currentTime;
+  });
+}
+// Replaces an element's content only when it has changed: redrawing a panel between a button's press and
+// release loses the click (the collection reloads now and then while genres are looked up)
+// While a mouse button is held, changes wait until just after the click (a redraw in between would swallow it)
+let pointerHeld = false;
+const heldUpdates = new Map();
+document.addEventListener('pointerdown', () => { pointerHeld = true; }, true);
+const releasePointer = () => {
+  pointerHeld = false;
+  setTimeout(() => { // after the click has been handled
+    const waiting = [...heldUpdates];
+    heldUpdates.clear();
+    waiting.forEach(([el, html]) => setHTML(el, html));
+  }, 0);
+};
+document.addEventListener('pointerup', releasePointer, true);
+document.addEventListener('pointercancel', releasePointer, true);
+function setHTML(el, html) {
+  if (pointerHeld) { heldUpdates.set(el, html); return; }
+  heldUpdates.delete(el); // a newer version than any held one
+  if (el.__html === html) return;
+  el.__html = html;
+  el.innerHTML = html;
+  updateSeeks();
 }
 function heart(t) {
   const on = want.some(w => w.uid === t.uid);
@@ -404,6 +683,21 @@ function keyButton(t) {
 function coverHtml(t) {
   return `<div class="cover">${t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy">` : '<div class="noart">♪</div>'}${playButton(t)}</div>`;
 }
+// ---- Tracks already played: a ✓ and dimmed, wherever tracks are listed; kept until cleared
+let playedSet = new Set(store('rt-played', []));
+const wasPlayed = uid => !!uid && playedSet.has(uid);
+const pmark = uid => (wasPlayed(uid) ? '<span class="pmark" title="Played already">✓</span>' : '');
+const pdim = uid => (wasPlayed(uid) ? ' was-played' : '');
+function markPlayed(uid) {
+  if (!uid || playedSet.has(uid)) return;
+  playedSet.add(uid);
+  save('rt-played', [...playedSet].slice(-3000));
+  showPlayedInfo();
+}
+function showPlayedInfo() {
+  const el = document.getElementById('playedInfo');
+  if (el) el.innerHTML = playedSet.size ? `✓ ${playedSet.size} played · <a href="#" data-clearplayed title="Clear the ✓ marks">clear</a>` : '';
+}
 function card(t, ref, opts = {}) {
   const r = analysis[t.uid], v = ref ? mixVerdict(r, analysis[ref.uid]) : null;
   const why = t.related_to ? `<div class="why">Goes with ${t.related_to.length} of your tracks: ${esc(t.related_to.join(' · '))}</div>` : '';
@@ -411,7 +705,7 @@ function card(t, ref, opts = {}) {
   return `<div class="card${opts.big ? ' big' : ''}${playingId === t.uid ? ' playing' : ''}" data-card="${t.uid}">
     ${coverHtml(t)}
     <div class="body">${opts.kicker ? `<div class="kicker">${opts.kicker}</div>` : ''}
-      <div class="title">${esc(t.title)}</div><div class="artist">${esc(t.artist)}${mine && t.album ? ` · <span class="unsure">${esc(t.album)}</span>` : ''}</div>
+      <div class="title${pdim(t.uid)}">${pmark(t.uid)}${esc(t.title)}</div><div class="artist">${esc(t.artist)}${mine && t.album ? ` · <span class="unsure">${esc(t.album)}</span>` : ''}</div>
       <div class="facts">${facts(r)}</div>
       ${r && r.chords ? `<div class="chords">Chords (rough): ${esc(r.chords)}</div>` : ''}
       ${v ? `<span class="mix ${v.cls}">${esc(v.text)}</span>` : ''}${why}
@@ -467,35 +761,131 @@ function renderDiscover() {
 
 // ---- Collection tab
 // ---- Genres (from the files' tags; about a quarter of tracks have none)
-const genreOf = t => (t.genre || '').trim();
-function genreMatches(t, wanted) {
-  if (!wanted) return true;
-  return wanted === '(none)' ? !genreOf(t) : genreOf(t).toLowerCase() === wanted.toLowerCase();
+const genresOf = t => (t.genres || []);
+// "Trip-Hop", "Trip Hop" and "trip hop" are one genre
+const gk = g => g.toLowerCase().replace(/[^a-z0-9&]+/g, '');
+const genreOf = t => genresOf(t)[0] || '';
+let genreSel = (() => { const v = store('rt-genres', null); return Array.isArray(v) ? new Set(v) : null; })();
+let genreList = []; // { key, name, n }, most common first; key '' = no genre tag
+function genreMatches(t) {
+  if (!genreSel) return true;
+  const g = genresOf(t);
+  return g.length ? g.some(x => genreSel.has(gk(x))) : genreSel.has('');
 }
-// Both drop-downs list every genre with its count, most common first; the choice is kept when the list refreshes
+// BPM range, shared by both tabs and remembered: either end may be empty
+let bpmRange = store('rt-bpm', { min: null, max: null });
+function bpmMatches(t) {
+  const { min, max } = bpmRange;
+  if (min == null && max == null) return true;
+  return !!t.bpm && (min == null || t.bpm >= min) && (max == null || t.bpm <= max);
+}
+function showBpmRange() {
+  document.querySelectorAll('.bpmrange').forEach(el => {
+    if (document.activeElement !== el.querySelector('.bmin')) el.querySelector('.bmin').value = bpmRange.min ?? '';
+    if (document.activeElement !== el.querySelector('.bmax')) el.querySelector('.bmax').value = bpmRange.max ?? '';
+  });
+}
+let bpmTimer = null;
+document.addEventListener('input', e => {
+  if (!e.target.matches('.bmin, .bmax')) return;
+  const box = e.target.closest('.bpmrange');
+  const num = v => (v.trim() === '' || isNaN(Number(v)) ? null : Number(v));
+  bpmRange = { min: num(box.querySelector('.bmin').value), max: num(box.querySelector('.bmax').value) };
+  save('rt-bpm', bpmRange);
+  showBpmRange();
+  clearTimeout(bpmTimer); // wait for the typing to stop before redrawing
+  bpmTimer = setTimeout(() => { shown = 150; renderAll(); if (!$('tab-cloud').hidden) startCloud(); }, 350);
+});
+// Stars: tick any mix of ratings (5 … 1, and unrated = 0); null = all. Shared by both tabs, remembered.
+let starSel = (() => { const v = store('rt-stars2', null); return Array.isArray(v) ? new Set(v) : null; })();
+function starsMatch(t) { return !starSel || starSel.has(t.rating || 0); }
+function starLabel() {
+  if (!starSel) return 'any';
+  if (!starSel.size) return 'none';
+  const order = [5, 4, 3, 2, 1, 0].filter(n => starSel.has(n));
+  return order.length > 2 ? `${order.length} kinds` : order.map(n => (n ? '★'.repeat(n) : 'unrated')).join(' + ');
+}
+function showStars() {
+  const counts = [0, 0, 0, 0, 0, 0];
+  for (const t of coll) if (!t.is_mix) counts[t.rating || 0]++;
+  document.querySelectorAll('.starpick').forEach(el => {
+    el.querySelector('.sl').textContent = starLabel();
+    el.querySelector('.slist').innerHTML = [5, 4, 3, 2, 1, 0].map(n => `<label><input type="checkbox" data-star="${n}" ${!starSel || starSel.has(n) ? 'checked' : ''}>
+      <span class="${n ? 'stars' : ''}">${n ? '★'.repeat(n) : 'unrated'}</span><span class="n">${counts[n]}</span></label>`).join('');
+  });
+}
+function starsChanged() {
+  if (starSel && starSel.size === 6) starSel = null;
+  save('rt-stars2', starSel ? [...starSel] : null);
+  showStars();
+  shown = 150; renderAll();
+  if (!$('tab-cloud').hidden) startCloud();
+}
+document.addEventListener('change', e => {
+  const n = e.target.dataset?.star;
+  if (n === undefined) return;
+  if (!starSel) starSel = new Set([0, 1, 2, 3, 4, 5]);
+  e.target.checked ? starSel.add(Number(n)) : starSel.delete(Number(n));
+  starsChanged();
+});
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-sall]')) { starSel = null; starsChanged(); }
+  else if (e.target.closest('[data-snone]')) { starSel = new Set(); starsChanged(); }
+});
+function genreKey() { return genreSel ? [...genreSel].sort().join('|') : '*'; }
+function genreLabel() {
+  if (!genreSel) return 'All genres';
+  const names = genreList.filter(g => genreSel.has(g.key)).map(g => g.name);
+  return !names.length ? 'None' : names.length <= 2 ? names.join(' + ') : `${names.length} genres`;
+}
 function fillGenres() {
   const counts = new Map();
   for (const t of coll) {
     if (t.is_mix) continue;
-    const g = genreOf(t);
-    const k = g.toLowerCase();
-    const c = counts.get(k) || { name: g || '(none)', n: 0 };
-    c.n++;
-    counts.set(k, c);
+    for (const g of genresOf(t).length ? genresOf(t) : ['']) {
+      const k = gk(g);
+      const c = counts.get(k) || { key: k, name: g || '(none)', n: 0 };
+      c.n++;
+      counts.set(k, c);
+    }
   }
-  const all = [...counts.entries()].sort((a, b) => (a[0] === '' ? 1 : b[0] === '' ? -1 : b[1].n - a[1].n || a[1].name.localeCompare(b[1].name)));
-  const html = `<option value="">All genres</option>` + all.map(([k, c]) => `<option value="${esc(k ? c.name : '(none)')}">${esc(c.name)} (${c.n})</option>`).join('');
-  for (const id of ['collGenre', 'cloudGenre']) {
-    const sel = $(id), keep = sel.value;
-    sel.innerHTML = html;
-    sel.value = keep;
-    if (sel.value !== keep) sel.value = '';
-  }
+  genreList = [...counts.values()].sort((a, b) => (a.key === '' ? 1 : b.key === '' ? -1 : b.n - a.n || a.name.localeCompare(b.name)));
+  renderGenres();
 }
+function renderGenres() {
+  document.querySelectorAll('.genres:not(.starpick)').forEach(el => {
+    el.querySelector('.gl').textContent = genreLabel();
+    const q = el.querySelector('.gsearch').value.trim().toLowerCase();
+    el.querySelector('.glist').innerHTML = genreList.filter(g => !q || g.name.toLowerCase().includes(q)).map(g =>
+      `<label><input type="checkbox" data-genre="${esc(g.key)}" ${!genreSel || genreSel.has(g.key) ? 'checked' : ''}> ${esc(g.name)} <span class="n">${g.n}</span></label>`).join('');
+  });
+}
+function genresChanged() {
+  save('rt-genres', genreSel ? [...genreSel] : null);
+  renderGenres();
+  shown = 150;
+  renderAll();
+  if (!$('tab-cloud').hidden) startCloud();
+}
+document.addEventListener('change', e => {
+  const key = e.target.dataset?.genre;
+  if (key === undefined) return;
+  if (!genreSel) genreSel = new Set(genreList.map(g => g.key)); // from "all": untick just this one
+  e.target.checked ? genreSel.add(key) : genreSel.delete(key);
+  if (genreSel.size === genreList.length) genreSel = null;
+  genresChanged();
+});
+document.addEventListener('input', e => { if (e.target.classList.contains('gsearch')) renderGenres(); });
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-gall]')) { genreSel = null; return genresChanged(); }
+  if (e.target.closest('[data-gnone]')) { genreSel = new Set(); return genresChanged(); }
+  // Clicking elsewhere closes an open picker
+  document.querySelectorAll('.genres[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });
+});
 
 function collFiltered() {
   const words = $('filter').value.toLowerCase().split(/\s+/).filter(Boolean);
-  let list = coll.filter(t => !($('hideMixes').checked && t.is_mix) && genreMatches(t, $('collGenre').value));
+  let list = coll.filter(t => !($('hideMixes').checked && t.is_mix) && genreMatches(t) && bpmMatches(t) && starsMatch(t));
   if (words.length) list = list.filter(t => {
     const hay = `${t.artist} ${t.title} ${t.album} ${t.genre} ${t.camelot || ''} ${t.key || ''} ${t.bpm ? Math.round(t.bpm) : ''} e${t.energy || ''}`.toLowerCase();
     return words.every(w => hay.includes(w));
@@ -515,15 +905,15 @@ function collFiltered() {
 }
 function row(t) {
   const r = analysis[t.uid] || {};
-  const key = r.key ? `<b>${esc(r.camelot)}</b> ${esc(r.key)}` : '';
-  const bpm = r.bpm ? `${r.bpm}${r.bpm_sure ? '' : '?'}` : r.is_mix ? 'mix' : r.failed ? '✕' : '';
+  const key = r.key ? `<b>${esc(r.camelot)}</b> ${esc(r.key)}${srcMark(r.key_from, r.key_sources, 'key')}` : '';
+  const bpm = r.bpm ? `${r.bpm}${r.bpm_sure ? '' : '?'}${srcMark(r.bpm_from, r.bpm_sources, 'bpm')}` : r.is_mix ? 'mix' : r.failed ? '✕' : '';
   return `<div class="row${playingId === t.uid ? ' playing' : ''}${currentId === t.uid ? ' current' : ''}" data-card="${t.uid}">
     ${playButton(t)}
-    <div class="name"><div class="title" title="${esc(t.file)}">${esc(t.title)}</div><div class="artist">${esc(t.artist)}${genreOf(t) ? ` <span style="opacity:.65">· ${esc(genreOf(t))}</span>` : ''}</div></div>
+    <div class="name${pdim(t.uid)}"><div class="title" title="${esc(t.file)}">${pmark(t.uid)}${esc(t.title)}</div><div class="artist">${esc(t.artist)} ${genresText(t)} ${starsOf(t)}</div></div>
     <div class="num wide">${bpm} BPM</div><div class="wide">${key}</div><div class="wide">${energyBadge(r.energy)}</div>
     <div class="num wide">${clock(t.duration)}</div>
     <div class="meta num">${bpm} · ${key} ${energyBadge(r.energy)}</div>
-    <div class="btns">${t.is_mix || t.error ? '' : `<button data-match="${t.uid}">Match ▸</button>`}</div>
+    <div class="btns">${t.is_mix || t.error ? '' : `<button data-pladd="${t.uid}" title="Add to the new rekordbox playlist">+</button> <button data-match="${t.uid}">Match ▸</button>`}</div>
     ${seekBar(t)}</div>`;
 }
 function renderCollection() {
@@ -539,33 +929,33 @@ function renderCollection() {
         : '<p class="help">Nothing in your collection is in key and within 8% tempo of this one.</p>') + '<h2>All tracks</h2>';
   } else $('current').innerHTML = '';
   const list = collFiltered();
-  $('rows').innerHTML = list.slice(0, shown).map(row).join('') || `<p class="help">${coll.length ? 'Nothing matches that filter.' : 'Nothing analysed yet: check the folder and press Analyse.'}</p>`;
+  setHTML($('rows'), list.slice(0, shown).map(row).join('') || `<p class="help">${coll.length ? 'Nothing matches that filter.' : 'Nothing analysed yet: check the folder and press Analyse.'}</p>`);
   $('more').hidden = list.length <= shown;
   $('more').textContent = `Show more (${list.length - shown} left)`;
 }
 let renderTimer = null;
 function renderAll() { clearTimeout(renderTimer); renderTimer = setTimeout(renderNow, 60); }
-function renderNow() { renderDiscover(); renderCollection(); if (cloud) renderCloudSide(); }
+function renderNow() {
+  renderDiscover(); renderCollection(); if (cloud) renderCloudSide();
+  if (lastAnalysis && lastAnalysisBox && !lastAnalysisBox.hidden) { const y = lastAnalysisBox.scrollTop; renderAnalysis(lastAnalysis, lastAnalysisBox); lastAnalysisBox.scrollTop = y; }
+  renderPlaylistViews();
+  if (typeof renderTransport === 'function') renderTransport();
+  updateSeeks();
+}
 function renderWant() {
   $('wantCount').textContent = want.length;
+  $('wantTabName').textContent = wantBook.current;
+  const names = Object.keys(wantBook.lists);
+  $('wantPick').innerHTML = names.map(n => `<option value="${esc(n)}" ${n === wantBook.current ? 'selected' : ''}>${esc(n)} (${(n === wantBook.current ? want : wantBook.lists[n].items || []).length})</option>`).join('');
+  const ch = (wantBook.lists[wantBook.current] || {}).changed;
+  $('wantInfo').textContent = `${names.length} list${names.length === 1 ? '' : 's'}${ch ? ` · this one last changed ${ch}` : ''}`;
+  $('wantDelete').disabled = names.length < 2;
   $('wantList').innerHTML = want.map(w => `<li>${esc(w.artist)} - ${esc(w.title)} <button data-unwant="${w.uid}" aria-label="Remove">×</button></li>`).join('');
 }
 
 // Seek bars: update in place while playing (a full re-render would fight the slider)
-audio.addEventListener('timeupdate', () => {
-  document.querySelectorAll('.seek').forEach(s => {
-    s.querySelector('.pos').textContent = clock(audio.currentTime);
-    const r = s.querySelector('input');
-    if (document.activeElement !== r) r.value = audio.currentTime;
-  });
-});
-audio.addEventListener('durationchange', () => {
-  document.querySelectorAll('.seek').forEach(s => {
-    const d = isFinite(audio.duration) ? audio.duration : 0;
-    s.querySelector('.len').textContent = clock(d);
-    s.querySelector('input').max = d || 30;
-  });
-});
+audio.addEventListener('timeupdate', updateSeeks);
+audio.addEventListener('durationchange', updateSeeks);
 audio.addEventListener('ended', () => { playingId = null; renderNow(); });
 document.addEventListener('input', e => { if (e.target.matches('[data-seek]')) audio.currentTime = Number(e.target.value); });
 
@@ -626,7 +1016,7 @@ async function find() {
 $('go').onclick = find;
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); find(); } });
 $('q').addEventListener('input', () => { const q = $('q'); q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight + 2, 300) + 'px'; });
-['compare', 'sort', 'easyOnly', 'energyNear', 'collSort', 'collGenre', 'hideMixes'].forEach(id => $(id).addEventListener('change', () => { shown = 150; renderAll(); }));
+['compare', 'sort', 'easyOnly', 'energyNear', 'collSort', 'hideMixes'].forEach(id => $(id).addEventListener('change', () => { shown = 150; renderAll(); }));
 $('filter').addEventListener('input', () => { shown = 150; renderAll(); });
 $('more').onclick = () => { shown += 300; renderAll(); };
 
@@ -647,12 +1037,383 @@ updateWinbar();
 document.querySelectorAll('[data-win]').forEach(b => b.onclick = () =>
   api('/api/window', { action: b.dataset.win }).catch(e => status(e.message, true)));
 
+// ---- Identify tracks: Shazam (identify.py, run by the app) and rekordbox History
+let idLogEnd = 0, idTimer = null, idTabStarted = false, idSessions = [];
+function startIdentifyTab() {
+  if (idTabStarted) return;
+  idTabStarted = true;
+  api('/api/identify/mixes').then(list => {
+    $('idMixes').innerHTML = list.map(m => `<button data-idmix="${esc(m.path)}" title="${esc(m.path)}">${esc(m.name)}
+      <span class="d">${m.done ? '✓ tracklist saved · ' : ''}${esc(m.where)}${m.minutes ? ` · ${m.minutes} min` : ''}</span></button>`).join('') || '<span class="help">No mixes found.</span>';
+  }).catch(e => { $('idMixes').textContent = e.message; });
+  pollIdentify(true);
+}
+function showIdentify(st) {
+  $('idStart').hidden = st.running;
+  $('idStop').hidden = !st.running;
+  $('idStop').disabled = st.stopping;
+  $('idBar').hidden = !st.running || !st.total;
+  if (st.total) $('idBar').firstElementChild.style.width = `${(st.done / st.total) * 100}%`;
+  $('idStatus').textContent = st.running
+    ? `${st.stopping ? 'Stopping… ' : ''}${st.name ? st.name + ': ' : ''}${st.total ? `sample ${st.done} of ${st.total}` : st.status || 'Starting…'}`
+    : st.error ? '' : st.lines.length ? `Done: ${st.lines.length} track${st.lines.length === 1 ? '' : 's'}.` : '';
+  if (st.error) $('idStatus').innerHTML = `<span style="color:var(--red)">${esc(st.error)}</span>`;
+  if (st.log.length) {
+    const box = $('idLog'), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+    box.textContent += (box.textContent ? '\n' : '') + st.log.join('\n');
+    if (atEnd) box.scrollTop = box.scrollHeight;
+  }
+  idLogEnd = st.log_end;
+  if (st.lines.length) {
+    $('idOut').value = st.lines.join('\n');
+    $('idSaved').textContent = st.out ? `Saved to ${st.out}` : '';
+  }
+}
+async function pollIdentify(first) {
+  clearTimeout(idTimer);
+  try {
+    if (first) { idLogEnd = 0; $('idLog').textContent = ''; }
+    const st = await api(`/api/identify/status?since=${idLogEnd}`);
+    showIdentify(st);
+    if (st.running) idTimer = setTimeout(() => pollIdentify(false), 2000);
+  } catch { idTimer = setTimeout(() => pollIdentify(false), 5000); }
+}
+$('idStart').onclick = async () => {
+  try {
+    $('idLog').textContent = ''; idLogEnd = 0; $('idOut').value = ''; $('idSaved').textContent = '';
+    showIdentify(await api('/api/identify/start', { source: $('idSource').value }));
+    pollIdentify(false);
+  } catch (e) { $('idStatus').innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`; }
+};
+$('idStop').onclick = () => api('/api/identify/stop', {}).then(showIdentify).catch(() => {});
+$('idCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('idOut').value); $('idCopy').textContent = 'Copied ✓'; setTimeout(() => $('idCopy').textContent = 'Copy tracklist', 1500); }
+  catch { $('idOut').select(); }
+};
+document.addEventListener('click', e => {
+  const mix = e.target.closest('[data-idmix]');
+  if (mix) { $('idSource').value = mix.dataset.idmix; $('idMixesBox').open = false; return; }
+  const ses = e.target.closest('[data-rbsession]');
+  if (ses) showSession(Number(ses.dataset.rbsession));
+});
+
+// ---- Rekordbox playlists tab: yours (read), and a new one built here (saved into rekordbox)
+let plLoaded = false, plAll = [], plPicked = null;
+let plNew = store('rt-newpl', { name: '', uids: [] });
+const plSaveState = () => save('rt-newpl', plNew);
+function cloudBtn(uid) {
+  return uid && String(uid).startsWith('c') && tracks.get(uid)
+    ? `<button class="mv" data-cloudshow="${uid}" title="Show it in the Cloud with the tracks that mix with it">☁</button>` : '';
+}
+// Opens the Cloud tab with this track selected; clears the Cloud's filters if they would hide it
+function showInCloud(uid) {
+  showTab('cloud');
+  if (!cloud) return;
+  if (!cloud.tracks().some(t => t.id === uid)) {
+    genreSel = null; bpmRange = { min: null, max: null }; starSel = null;
+    save('rt-genres', null); save('rt-bpm', bpmRange); save('rt-stars2', null);
+    renderGenres(); showBpmRange(); showStars();
+    startCloud();
+    toast('The Cloud filters (genres, BPM, stars) were hiding it, so they were cleared.');
+  }
+  cloud.select(uid);
+}
+function plTrackRow(t, i, opts = {}) {
+  const r = analysis[t.uid] || t;
+  return `<div class="pl-row">${t.preview ? playButton(t) : '<span style="width:26px"></span>'}
+    <span style="color:var(--dim);width:22px;text-align:right">${i + 1}</span>
+    <span class="nm${pdim(t.uid)}">${pmark(t.uid)}${esc(t.artist)}${t.artist ? ' <span style="color:var(--dim)">-</span> ' : ''}${esc(t.title)}</span>
+    <span class="facts">${r.bpm ? `${Math.round(r.bpm * 10) / 10} · ` : ''}<b style="color:var(--text)">${esc(r.camelot || '')}</b> ${energyBadge(r.energy)}</span>
+    ${cloudBtn(t.uid)}
+    ${opts.edit ? `<button class="mv" data-plmove="${i}:-1" title="Up" ${i === 0 ? 'disabled' : ''}>↑</button><button class="mv" data-plmove="${i}:1" title="Down" ${i === plNew.uids.length - 1 ? 'disabled' : ''}>↓</button><button class="mv" data-plremove="${i}" title="Remove">×</button>` : ''}
+    ${opts.add && t.uid ? `<button class="mv" data-pladd="${t.uid}" title="Add to the new playlist">+</button>` : ''}</div>`;
+}
+function renderPlaylistViews() {
+  $('plCount').textContent = plNew.uids.length ? `(${plNew.uids.length})` : '';
+  if ($('tab-playlists').hidden) return;
+  if (document.activeElement !== $('plName')) $('plName').value = plNew.name;
+  const list = plNew.uids.map(u => tracks.get(u)).filter(Boolean);
+  $('plBuild').innerHTML = list.map((t, i) => plTrackRow(t, i, { edit: true })).join('') || '<p class="help">No tracks yet.</p>';
+  if (plPicked) {
+    $('plShow').innerHTML = plPicked.tracks.map((x, i) => {
+      const t = x.id != null && tracks.get('c' + x.id) || { artist: x.artist, title: x.title };
+      return plTrackRow(t, i, { add: true });
+    }).join('');
+  }
+}
+function loadPlaylists(selectName, selectFolder) {
+  plLoaded = true;
+  $('plStatus').textContent = 'Reading rekordbox…';
+  api('/api/rekordbox/playlists').then(list => {
+    plAll = list;
+    $('plStatus').textContent = `${list.length} playlists`;
+    const groups = new Map();
+    list.forEach((p, i) => { const g = p.folder || 'Top level'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(i); });
+    const order = [...groups.keys()].sort((a, b) => (a === 'Relative Tracks' ? -1 : b === 'Relative Tracks' ? 1 : a === 'Top level' ? 1 : b === 'Top level' ? -1 : a.localeCompare(b)));
+    $('plList').innerHTML = order.map(g => `<div class="pl-group">${esc(g)}</div>` + groups.get(g).map(i => {
+      const p = list[i];
+      return `<button data-plpick="${i}"><b>${esc(p.name)}</b><span class="d">${p.tracks.length} track${p.tracks.length === 1 ? '' : 's'}</span></button>`;
+    }).join('')).join('') || '<span class="help">No playlists.</span>';
+    if (selectName) {
+      const i = list.findIndex(p => p.name === selectName && (!selectFolder || p.folder === selectFolder || (selectFolder === 'top level' && !p.folder)));
+      const b = i >= 0 && document.querySelector(`[data-plpick="${i}"]`);
+      if (b) { b.click(); b.scrollIntoView({ block: 'nearest' }); }
+    }
+    $('plFindList').innerHTML = coll.filter(t => !t.is_mix && !t.error).map(t => `<option value="${esc(`${t.artist} - ${t.title}`)}">`).join('');
+    renderPlaylistViews();
+  }).catch(e => { $('plStatus').textContent = e.message; });
+}
+let playQueue = []; // uids of the list being played
+function queueFrom(uid) {
+  // Which list was it started from? The shown playlist, or the new one
+  const shown = plPicked ? plPicked.tracks.filter(x => x.id != null).map(x => 'c' + x.id) : [];
+  if (plNew.uids.includes(uid) && !shown.includes(uid)) return plNew.uids.slice();
+  if (shown.includes(uid)) return shown;
+  return plNew.uids.includes(uid) ? plNew.uids.slice() : playQueue;
+}
+function renderTransport() {
+  const t = (playingId && tracks.get(playingId)) || (lastPlayed && tracks.get(lastPlayed));
+  const on = !!playingId && !audio.paused;
+  $('trPlay').textContent = on ? '⏸' : '▶';
+  $('trNow').innerHTML = t ? `<span style="color:var(--cyan)">${on ? 'Playing' : 'Paused'}:</span> ${esc(t.artist)} <span style="color:var(--dim)">-</span> ${esc(t.title)}`
+    : '<span style="color:var(--dim)">▶ plays the shown playlist from the top</span>';
+}
+function transport(action) {
+  const cur = playingId || lastPlayed;
+  if (action === 'play') {
+    if (playingId && !audio.paused) { audio.pause(); return renderTransport(); }
+    if (playingId && audio.paused) { audio.play().catch(() => {}); return renderTransport(); }
+    const list = playQueue.length ? playQueue : queueFrom(null);
+    const start = cur && list.includes(cur) ? cur : list[0] || (plPicked ? plPicked.tracks.filter(x => x.id != null).map(x => 'c' + x.id)[0] : null);
+    if (start) { playQueue = queueFrom(start); playingId = null; playUid(start); }
+    return;
+  }
+  const list = playQueue.length ? playQueue : queueFrom(cur);
+  const i = list.indexOf(cur);
+  const next = action === 'next' ? list[i + 1] : list[i - 1];
+  if (next) { playingId = null; playUid(next); }
+}
+document.addEventListener('click', e => {
+  const tr = e.target.closest('[data-tr]');
+  if (tr) return transport(tr.dataset.tr);
+  // ▶ inside a playlist list: that list becomes the queue
+  const pb = e.target.closest('#plShow [data-play], #plBuild [data-play]');
+  if (pb) playQueue = queueFrom(pb.dataset.play);
+}, true);
+// At the end of a track from a playlist, the next one plays (unless the radio is choosing)
+audio.addEventListener('ended', () => {
+  if (radioOn || !playQueue.length) return;
+  const i = playQueue.indexOf(lastPlayed);
+  if (i >= 0 && playQueue[i + 1]) { playingId = null; playUid(playQueue[i + 1]); }
+});
+['play', 'pause'].forEach(ev => audio.addEventListener(ev, renderTransport));
+function plAdd(uid) {
+  if (!uid || !uid.startsWith('c') || !tracks.get(uid)) return toast('Only tracks from your collection can go into a rekordbox playlist.', true);
+  plNew.uids.push(uid);
+  plSaveState();
+  renderPlaylistViews();
+  toast(`Added to the new playlist (${plNew.uids.length} track${plNew.uids.length === 1 ? '' : 's'}): see Rekordbox playlists.`);
+}
+$('plReload').onclick = loadPlaylists;
+$('plName').addEventListener('input', () => { plNew.name = $('plName').value; plSaveState(); });
+$('plFindAdd').onclick = () => {
+  const q = $('plFind').value.trim().toLowerCase();
+  const hit = coll.find(t => !t.is_mix && `${t.artist} - ${t.title}`.toLowerCase() === q) || coll.find(t => !t.is_mix && `${t.artist} ${t.title}`.toLowerCase().includes(q));
+  if (hit) { plAdd(hit.uid); $('plFind').value = ''; } else $('plSaved').textContent = 'No track like that in your collection.';
+};
+$('plFind').addEventListener('keydown', e => { if (e.key === 'Enter') $('plFindAdd').click(); });
+$('plClear').onclick = () => { if (plNew.uids.length && confirm('Clear the new playlist?')) { plNew = { name: '', uids: [] }; plSaveState(); toggleBox('plBuild', 'plBuildAnalysis', false); renderPlaylistViews(); } };
+function toggleBox(listId, anId, on) { $(listId).hidden = on; $(anId).hidden = !on; }
+$('plAnalyse').onclick = async () => {
+  if (!$('plBuildAnalysis').hidden) { toggleBox('plBuild', 'plBuildAnalysis', false); $('plAnalyse').textContent = 'Analyse'; return; }
+  toggleBox('plBuild', 'plBuildAnalysis', true); $('plAnalyse').textContent = 'Show list';
+  $('plBuildAnalysis').innerHTML = '<p class="help">Analysing…</p>';
+  try { renderAnalysis(await api('/api/analyse_ids', { ids: plNew.uids.map(u => Number(u.slice(1))) }), $('plBuildAnalysis')); }
+  catch (e) { $('plBuildAnalysis').innerHTML = `<p class="help" style="color:var(--red)">${esc(e.message)}</p>`; }
+};
+$('plShowAnalyse').onclick = async () => {
+  if (!plPicked) return;
+  if (!$('plShowAnalysis').hidden) { toggleBox('plShow', 'plShowAnalysis', false); $('plShowAnalyse').textContent = 'Analyse'; return; }
+  const ids = plPicked.tracks.filter(x => x.id != null).map(x => x.id);
+  toggleBox('plShow', 'plShowAnalysis', true); $('plShowAnalyse').textContent = 'Show list';
+  $('plShowAnalysis').innerHTML = '<p class="help">Analysing…</p>';
+  try { renderAnalysis(await api('/api/analyse_ids', { ids }), $('plShowAnalysis')); }
+  catch (e) { $('plShowAnalysis').innerHTML = `<p class="help" style="color:var(--red)">${esc(e.message)}</p>`; }
+};
+$('plCopyNew').onclick = () => {
+  if (!plPicked) return;
+  if (plNew.uids.length && !confirm('Replace the new playlist with a copy of this one?')) return;
+  plNew = { name: `${plPicked.name} (new)`, uids: plPicked.tracks.filter(x => x.id != null && tracks.get('c' + x.id)).map(x => 'c' + x.id) };
+  plSaveState(); toggleBox('plBuild', 'plBuildAnalysis', false); $('plAnalyse').textContent = 'Analyse'; renderPlaylistViews();
+};
+async function savePlaylist(name, folder) {
+  $('plSaved').textContent = 'Saving…';
+  try {
+    const r = await api('/api/rekordbox/save_playlist', { name, folder, ids: plNew.uids.map(u => Number(u.slice(1))) });
+    const where = r.folder === 'top level' ? "at rekordbox's top level" : `in rekordbox's ${esc(r.folder)} folder`;
+    $('plSaved').innerHTML = `<span style="color:var(--green)">Saved "${esc(r.name)}" (${r.tracks} tracks) ${where}.</span>${r.missing.length ? ` ${r.missing.length} not in rekordbox's collection were left out.` : ''} It's there when you start rekordbox.`;
+    $('plSaveAsRow').hidden = true;
+    loadPlaylists(r.name, r.folder);
+  } catch (e) { $('plSaved').innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`; }
+}
+$('plSave').onclick = () => savePlaylist(plNew.name || $('plName').value, null);
+// Save as: another name, and any rekordbox folder (or the top level)
+$('plSaveAs').onclick = async () => {
+  $('plSaveAsRow').hidden = false;
+  $('plAsName').value = plNew.name || $('plName').value;
+  $('plAsFolder').innerHTML = '<option value="">Relative Tracks (made if needed)</option><option value="root">Top level</option>';
+  try {
+    const folders = await api('/api/rekordbox/folders');
+    $('plAsFolder').innerHTML += folders.filter(f => f.name !== 'Relative Tracks').map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('');
+  } catch (e) { $('plSaved').textContent = e.message; }
+  $('plAsName').focus();
+  $('plAsName').select();
+};
+$('plAsGo').onclick = () => savePlaylist($('plAsName').value, $('plAsFolder').value || null);
+$('plAsCancel').onclick = () => { $('plSaveAsRow').hidden = true; };
+$('plAsName').addEventListener('keydown', e => { if (e.key === 'Enter') $('plAsGo').click(); });
+$('wantToPlaylist').onclick = () => {
+  const mine = want.filter(w => String(w.uid).startsWith('c') && tracks.get(w.uid));
+  mine.forEach(w => plNew.uids.push(w.uid));
+  plSaveState(); renderPlaylistViews();
+  toast(mine.length ? `Added ${mine.length} to the new playlist.` : 'None of the Want list is from your collection.', !mine.length);
+};
+document.addEventListener('click', e => {
+  const add = e.target.closest('[data-pladd]');
+  if (add) return plAdd(add.dataset.pladd);
+  const mv = e.target.closest('[data-plmove]');
+  if (mv) {
+    const [i, d] = mv.dataset.plmove.split(':').map(Number);
+    const j = i + d;
+    if (j >= 0 && j < plNew.uids.length) { [plNew.uids[i], plNew.uids[j]] = [plNew.uids[j], plNew.uids[i]]; plSaveState(); renderPlaylistViews(); }
+    return;
+  }
+  const rm = e.target.closest('[data-plremove]');
+  if (rm) { plNew.uids.splice(Number(rm.dataset.plremove), 1); plSaveState(); renderPlaylistViews(); return; }
+  const cs = e.target.closest('[data-cloudshow]');
+  if (cs) return showInCloud(cs.dataset.cloudshow);
+  const pick = e.target.closest('[data-plpick]');
+  if (pick) {
+    plPicked = plAll[Number(pick.dataset.plpick)];
+    document.querySelectorAll('[data-plpick]').forEach(b => b.style.background = b === pick ? 'var(--panel2)' : '');
+    $('plShowTitle').textContent = `${plPicked.name} (${plPicked.tracks.length})`;
+    $('plShowBtns').hidden = false;
+    toggleBox('plShow', 'plShowAnalysis', false); $('plShowAnalyse').textContent = 'Analyse';
+    renderPlaylistViews();
+  }
+});
+
+// ---- Rekordbox tracklist tab
+let rbLoaded = false, rbPicked = null;
+function loadSessions() {
+  rbLoaded = true;
+  $('rbStatus').textContent = 'Reading rekordbox…';
+  api('/api/rekordbox/sessions').then(list => {
+    idSessions = list;
+    $('rbStatus').textContent = `${list.length} sessions with tracks`;
+    $('rbSessions').innerHTML = list.map((x, i) => {
+      const first = (x.lines[0] || '').replace(/^\d+\. /, ''), last = (x.lines[x.lines.length - 1] || '').replace(/^\d+\. /, '');
+      return `<button data-rbsession="${i}" title="${esc(x.name)}"><b style="white-space:nowrap">${esc(x.date)}</b>
+        <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)">${esc(first)}${x.lines.length > 1 ? ` … ${esc(last)}` : ''}</span>
+        <span class="d">${x.lines.length} track${x.lines.length === 1 ? '' : 's'}</span></button>`;
+    }).join('') || '<span class="help">No sessions with tracks.</span>';
+  }).catch(e => { $('rbStatus').textContent = e.message; });
+}
+function showSession(i) {
+  rbPicked = idSessions[i];
+  document.querySelectorAll('[data-rbsession]').forEach(b => b.style.background = Number(b.dataset.rbsession) === i ? 'var(--panel2)' : '');
+  $('rbTitle').textContent = `Tracklist: ${rbPicked.date} (${rbPicked.lines.length} tracks)`;
+  $('rbOut').value = rbPicked.lines.join('\n');
+  $('rbSaved').textContent = '';
+  showAnalysis(false);
+}
+
+// ---- Analyse a session: the fit of each change, bad tracks, fillers
+const fitColour = v => (v == null ? 'var(--dim)' : v >= 80 ? '#4ade80' : v >= 60 ? '#fbbf24' : '#f87171');
+function showAnalysis(on) {
+  $('rbAnalysis').hidden = !on;
+  $('rbOut').hidden = on;
+  $('rbAnalyse').textContent = on ? 'Show tracklist' : 'Analyse';
+}
+function anFacts(t) {
+  return `${t.bpm ? `${Math.round(t.bpm * 10) / 10} BPM` : 'BPM ?'} · <b style="color:var(--text)">${esc(t.camelot || '?')}</b> ${esc(t.key || '')} ${energyBadge(t.energy)}`;
+}
+function anPlay(t) {
+  const uid = t.id != null ? 'c' + t.id : null;
+  return uid && tracks.get(uid) ? playButton(tracks.get(uid)) : '';
+}
+function anAdd(t) {
+  return t.id != null && tracks.get('c' + t.id) ? `<button data-cloudshow="c${t.id}" title="Show it in the Cloud with the tracks that mix with it" style="padding:0 6px">☁</button><button data-pladd="c${t.id}" title="Add to the new rekordbox playlist" style="padding:0 6px">+</button>` : '';
+}
+function anChips(label, list) {
+  if (!list || !list.length) return '';
+  return `<div class="an-sugg"><span class="lbl">${label}</span>${list.map(f => `<div class="chip">${anPlay(f)}
+    <span class="${pdim(f.id != null ? 'c' + f.id : null)}" style="min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${pmark(f.id != null ? 'c' + f.id : null)}${esc(f.artist)} - ${esc(f.title)}</span>
+    <span style="color:var(--dim);white-space:nowrap">${f.bpm ? Math.round(f.bpm) : '?'} · ${esc(f.camelot || '?')}</span>
+    <b style="color:${fitColour(f.score)};min-width:36px;text-align:right">${f.score}%</b>${anAdd(f)}</div>`).join('')}</div>`;
+}
+let lastAnalysis = null, lastAnalysisBox = null;
+function renderAnalysis(r, box = $('rbAnalysis')) {
+  lastAnalysis = r;
+  lastAnalysisBox = box;
+  const head = `<div class="an-head"><span>Set fit <span class="an-score" style="color:${fitColour(r.overall)}">${r.overall ?? '?'}%</span></span>
+    <span>${r.rough ? `<b style="color:#f87171">${r.rough}</b> rough change${r.rough === 1 ? '' : 's'}` : 'no rough changes'}</span>
+    <span>${r.tracks.filter(t => t.bad).length} track${r.tracks.filter(t => t.bad).length === 1 ? '' : 's'} that fit badly both ways</span>
+    ${r.unknown ? `<span class="unsure">${r.unknown} without BPM or key</span>` : ''}
+    <span class="help" style="margin-left:auto">green ≥80 · amber 60–79 · red &lt;60 (key 45 %, tempo 40 %, energy 15 %)</span></div>`;
+  const body = r.tracks.map((t, i) => {
+    const row = `<div class="an-track${t.bad ? ' bad' : ''}">${anPlay(t) || '<span style="width:28px"></span>'}
+      <span style="color:var(--dim);width:22px;text-align:right">${i + 1}</span>
+      <div class="nm${pdim(t.id != null ? 'c' + t.id : null)}"><div>${pmark(t.id != null ? 'c' + t.id : null)}${esc(t.title)}</div><div style="color:var(--dim);font-size:13px">${esc(t.artist)}${t.known ? '' : ' <span class="unsure">(not in your analysed collection)</span>'}</div></div>
+      <span class="facts">${anFacts(t)}</span>
+      ${t.id != null ? cloudBtn('c' + t.id) : ''}
+      ${t.fit != null ? `<b style="color:${fitColour(t.fit)};min-width:40px;text-align:right" title="Average fit of the changes into and out of it">${t.fit}%</b>` : ''}</div>
+      ${t.bad ? `<div style="margin:2px 0 4px 40px;font-size:13px;color:#fca5a5">⚠ Fits badly coming in and going out${anChips('Swap it for:', t.swaps)}</div>` : ''}`;
+    const st = r.steps[i];
+    if (!st) return row;
+    const c = fitColour(st.score);
+    const e = st.energy_change == null ? '' : ` · energy ${st.energy_change > 0 ? '+' : ''}${st.energy_change}`;
+    const step = `<div class="an-step" style="border-color:${c}"><span class="pct" style="color:${c}">${st.score ?? '?'}%</span>
+      <div style="min-width:0;flex:1"><span class="why">${esc(t.camelot || '?')} → ${esc(r.tracks[i + 1].camelot || '?')} ${st.key != null ? (st.key >= 85 ? '✓' : st.key >= 55 ? '~' : '✗') : ''} ${esc(st.key_note)}
+        · tempo ${st.gap != null ? st.gap + '%' : '?'}${e}</span>${anChips('Bridge with (goes after the first, before the next):', st.fillers)}</div></div>`;
+    return row + step;
+  }).join('');
+  box.innerHTML = head + body;
+}
+$('rbAnalyse').onclick = async () => {
+  if (!rbPicked) return;
+  if (!$('rbAnalysis').hidden) return showAnalysis(false);
+  $('rbAnalysis').innerHTML = '<p class="help">Analysing…</p>';
+  showAnalysis(true);
+  try { renderAnalysis(await api('/api/rekordbox/analyse', { id: rbPicked.id }), $('rbAnalysis')); }
+  catch (e) { $('rbAnalysis').innerHTML = `<p class="help" style="color:var(--red)">${esc(e.message)}</p>`; }
+};
+$('rbReload').onclick = loadSessions;
+$('rbCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('rbOut').value); $('rbCopy').textContent = 'Copied ✓'; setTimeout(() => $('rbCopy').textContent = 'Copy tracklist', 1500); }
+  catch { $('rbOut').select(); }
+};
+$('rbSave').onclick = () => {
+  if (!rbPicked) return;
+  api('/api/rekordbox/save', { date: rbPicked.date, lines: rbPicked.lines })
+    .then(r => { $('rbSaved').textContent = `Saved to ${r.path}`; }).catch(e => { $('rbSaved').textContent = e.message; });
+};
+
 // ---- Tabs
 function showTab(name) {
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   $('tab-discover').hidden = name !== 'discover';
   $('tab-collection').hidden = name !== 'collection';
   $('tab-cloud').hidden = name !== 'cloud';
+  $('tab-identify').hidden = name !== 'identify';
+  $('tab-rekordbox').hidden = name !== 'rekordbox';
+  $('tab-want').hidden = name !== 'want';
+  $('tab-playlists').hidden = name !== 'playlists';
+  if (name === 'playlists' && !plLoaded) loadPlaylists();
+  if (name === 'identify') startIdentifyTab();
+  if (name === 'rekordbox' && !rbLoaded) loadSessions();
+  document.body.classList.toggle('fit', name === 'cloud');
+  if (name === 'cloud') window.scrollTo(0, 0);
   save('rt-tab', name);
   if (name === 'cloud') startCloud();
 }
@@ -670,10 +1431,11 @@ function startCloud() {
     onDouble: t => { if (playingId !== t.id) playUid(t.id); },
   });
   // Redraw only when the collection or the genre has changed
-  const genre = $('cloudGenre').value;
-  if (cloudShown === `${coll.length}|${genre}`) return;
-  cloudShown = `${coll.length}|${genre}`;
-  const list = coll.filter(t => !t.is_mix && !analysis[t.uid]?.failed && genreMatches(t, genre)).map(t => ({
+  fitCloud();
+  const key = `${collVersion}|${genreKey()}|${bpmRange.min}-${bpmRange.max}|${starSel ? [...starSel].sort().join() : '*'}`;
+  if (cloudShown === key) return;
+  cloudShown = key;
+  const list = coll.filter(t => !t.is_mix && !analysis[t.uid]?.failed && genreMatches(t) && bpmMatches(t) && starsMatch(t)).map(t => ({
     id: t.uid, artist: t.artist, title: t.title, bpm: t.bpm, bpmAlt: t.bpm_alt, camelot: t.camelot, key: t.key, energy: t.energy,
   }));
   cloud.setTracks(list);
@@ -682,9 +1444,15 @@ function startCloud() {
   renderCloudSide();
 }
 function nowPlaying() {
+  const radioRow = `<div style="margin-top:10px;padding-top:8px;border-top:1px solid #2f2f44;flex-shrink:0;display:flex;gap:8px;align-items:center;font-size:13px">
+    <button data-radio aria-pressed="${radioOn}" title="Radio: when a track ends, play a random track that mixes with it"
+      style="${radioOn ? 'background:var(--cyan);color:#000;border-color:var(--cyan)' : ''}">📻 Radio${radioOn ? ' on' : ''}</button>
+    <button data-radioback ${histPos > 0 ? '' : 'disabled style="opacity:.4"'} title="Undo: back to the track before">↶ Undo</button>
+    <button data-radionext ${radioOn || histPos < playedHist.length - 1 ? '' : 'disabled style="opacity:.4"'} title="Next: forward again after an Undo, otherwise another track that mixes with this one">⏭ Next</button>
+    <span style="color:var(--dim);font-size:12px;line-height:1.2">${radioOn ? 'plays a track that mixes with each one' : 'random tracks that mix'}</span></div>`;
   const t = playingId && tracks.get(playingId);
-  if (!t) return '';
-  return `<div style="margin-top:10px;padding-top:8px;border-top:1px solid #2f2f44;flex-shrink:0">
+  if (!t) return radioRow;
+  return radioRow + `<div style="margin-top:8px;flex-shrink:0">
     <div style="display:flex;gap:8px;align-items:center;font-size:13px">
       <button data-play="${t.uid}" aria-label="Stop" style="padding:2px 8px">■</button>
       <button data-cloudpick="${t.uid}" title="Show it in the cloud" style="border:0;background:none;padding:0;text-align:left;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
@@ -694,44 +1462,51 @@ function nowPlaying() {
 function renderCloudSide() {
   const side = $('cloudSide');
   if (!cloudPick) {
-    side.innerHTML = `<div style="flex:1"><b>How to read it</b>
+    return setHTML(side, `<div style="flex:1"><b>How to read it</b>
       <p><span style="color:var(--cyan)">Round the circle</span>: key, in Camelot order (1A … 12B on the floor), so neighbouring keys mix.</p>
       <p><span style="color:var(--cyan)">Out from the middle</span>: BPM, slow inside, fast outside.</p>
       <p><span style="color:var(--cyan)">Height and colour</span>: energy, E1 low to E10 high.</p>
-      <p>Click a dot: <span style="color:var(--cyan)">cyan lines</span> go to tracks that mix easily (in key, within 3% tempo), <span style="color:var(--amber)">amber</span> to ones that need a nudge (within 8%).</p></div>${nowPlaying()}`;
-    return;
+      <p>Click a dot: <span style="color:var(--cyan)">cyan lines</span> go to tracks that mix easily (in key, within 3% tempo), <span style="color:var(--amber)">amber</span> to ones that need a nudge (within 8%).</p></div>${nowPlaying()}`);
   }
   const t = tracks.get(cloudPick.uid);
   const easy = cloudPick.matches.filter(m => m.tone === 'easy'), nudge = cloudPick.matches.filter(m => m.tone === 'nudge');
   const colour = CLOUD_ENERGY_COLOURS[t.energy || 0];
-  side.innerHTML = `
+  setHTML(side, `
     <div style="display:flex;gap:10px;align-items:center">
       ${playButton(t)}
       <div style="min-width:0">
         <div style="font-weight:700">${esc(t.title)}</div>
-        <div style="color:var(--dim)">${esc(t.artist)}${genreOf(t) ? ` · ${esc(genreOf(t))}` : ''}</div>
-        <div style="font-size:13px;margin-top:2px">${t.bpm ? `${t.bpm} BPM · ` : ''}<b>${esc(t.camelot || '?')}</b> ${esc(t.key || '')}
+        <div style="color:var(--dim)">${esc(t.artist)} ${genresText(t)} ${starsOf(t)}</div>
+        <div style="font-size:13px;margin-top:2px">${t.bpm ? `${t.bpm} BPM${srcMark(t.bpm_from, t.bpm_sources, 'bpm')} · ` : ''}<b>${esc(t.camelot || '?')}</b> ${esc(t.key || '')}${srcMark(t.key_from, t.key_sources, 'key')}
           ${t.energy ? ` · <span style="background:${colour};color:#000;font-weight:700;font-size:11px;padding:0 5px;border-radius:4px">E${t.energy}</span>` : ''}</div>
       </div>
     </div>
     <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
       <button data-match="${t.uid}">Match ▸</button>
       <button data-want="${t.uid}">${want.some(w => w.uid === t.uid) ? '★ Wanted' : '☆ Want'}</button>
+      <button data-pladd="${t.uid}" title="Add to the new rekordbox playlist">+ Playlist</button>
     </div>
     <h3>Mixes easily with ${easy.length}${nudge.length ? ` · nudge ${nudge.length}` : ''}</h3>
     <ul>${[...easy, ...nudge].map(m => `<li><button data-cloudpick="${m.track.id}">
       <span class="k" style="color:${m.tone === 'easy' ? 'var(--cyan)' : 'var(--amber)'}">${esc(m.track.camelot)}</span>
-      <span class="n">${m.track.artist ? `${esc(m.track.artist)} <span style="color:var(--dim)">-</span> ` : ''}<span style="color:#c8c8d8">${esc(m.track.title)}</span></span>
-      <span style="color:var(--dim)">${m.tempo.toFixed(1)}%</span></button></li>`).join('') || '<li style="color:var(--dim)">Nothing in your collection mixes easily with it.</li>'}</ul>${nowPlaying()}`;
+      <span class="n${pdim(m.track.id)}">${pmark(m.track.id)}${m.track.artist ? `${esc(m.track.artist)} <span style="color:var(--dim)">-</span> ` : ''}<span style="color:#c8c8d8">${esc(m.track.title)}</span></span>
+      <span style="color:var(--dim)">${m.tempo.toFixed(1)}%</span></button></li>`).join('') || '<li style="color:var(--dim)">Nothing in your collection mixes easily with it.</li>'}</ul>${nowPlaying()}`);
 }
 $('cloudWhole').onclick = () => { cloud?.select(null); cloud?.overview(); };
-$('cloudGenre').onchange = () => startCloud();
+// The Cloud tab fills the window exactly, so nothing scrolls
+function fitCloud() {
+  if ($('tab-cloud').hidden) return;
+  const h = Math.max(300, Math.floor(window.innerHeight - $('cloudBox').getBoundingClientRect().top - 14));
+  $('cloudBox').style.height = $('cloudSide').style.height = `${h}px`;
+}
+window.addEventListener('resize', fitCloud);
 $('cloudAuto').checked = store('rt-cloud-autoplay', false);
 $('cloudAuto').onchange = () => save('rt-cloud-autoplay', $('cloudAuto').checked);
 $('cloudFind').addEventListener('change', () => {
   const q = $('cloudFind').value.trim().toLowerCase();
   const hit = q && coll.find(t => `${t.artist} - ${t.title}`.toLowerCase() === q) || coll.find(t => `${t.artist} ${t.title}`.toLowerCase().includes(q));
-  if (hit && cloud) cloud.select(hit.uid);
+  // Leaving the box fires this again: don't redraw the panel for the track already selected (it ate clicks)
+  if (hit && cloud && hit.uid !== cloudPick?.uid) cloud.select(hit.uid);
 });
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 
@@ -743,7 +1518,9 @@ async function loadCollection() {
     if (document.activeElement !== $('folder')) $('folder').value = data.folder;
     addCollection(data.tracks);
     fillGenres();
+    showStars();
     showScan(data.scan);
+    showSources(data.sources);
     renderAll();
     if (!$('tab-cloud').hidden) startCloud();
   } catch (e) { $('scanStatus').textContent = e.message; }
@@ -761,6 +1538,26 @@ function showScan(s) {
     scanTimer = setTimeout(pollScan, 2000);
   } else {
     $('scanStatus').textContent = s.message || (coll.length ? `${coll.filter(t => !t.is_mix).length} tracks analysed${coll.some(t => t.is_mix) ? ` (and ${coll.filter(t => t.is_mix).length} whole mixes)` : ''}.` : '');
+  }
+}
+let sourcesTimer = null;
+function showSources(src) {
+  if (!src) return;
+  const rb = src.rekordbox, g = src.genres;
+  const parts = [];
+  parts.push(rb.state === 'loading' ? 'Reading rekordbox…' : rb.state === 'ready' ? `BPM and keys from rekordbox (${rb.message})` : `rekordbox: ${rb.message}`);
+  if (g.running) parts.push(`looking up missing genres on Deezer: ${g.done} of ${g.total}`);
+  $('sourcesStatus').innerHTML = esc(parts.join(' · ')) + ' · <span title="R = rekordbox, T = the file\'s tag, M = measured by this app, D = genre from Deezer">R T M D marks</span> show where each figure came from (hover for all readings)';
+  // Waiting for either: check again, and reload the collection when one finishes
+  clearTimeout(sourcesTimer);
+  if (rb.state === 'loading' || g.running) {
+    sourcesTimer = setTimeout(async () => {
+      try {
+        const s = await api('/api/collection/status');
+        const was = `${rb.state}|${g.running}|${Math.floor(g.done / 100)}`, now = `${s.sources.rekordbox.state}|${s.sources.genres.running}|${Math.floor(s.sources.genres.done / 100)}`;
+        if (was !== now) loadCollection(); else showSources(s.sources);
+      } catch { showSources(src); }
+    }, 4000);
   }
 }
 let polls = 0;
@@ -782,15 +1579,66 @@ $('stopScan').onclick = () => api('/api/collection/stop', {}).then(showScan).cat
 function playUid(uid) {
   const t = tracks.get(uid);
   if (playingId === t.uid) { audio.pause(); playingId = null; }
-  else { audio.src = t.preview; audio.play().catch(() => status("Couldn't play that.", true)); playingId = t.uid; }
+  else {
+    audio.src = t.preview;
+    audio.play().catch(() => { status("Couldn't play that.", true); if (radioOn) setTimeout(radioNext, 300); });
+    playingId = t.uid;
+    lastPlayed = t.uid;
+    markPlayed(t.uid);
+    // History for Back: the order tracks were played in (going back doesn't add to it)
+    // (moving through it with Undo / Next doesn't change it; playing something new after an Undo starts a new trail)
+    if (!goingBack && playedHist[histPos] !== t.uid) {
+      playedHist = [...playedHist.slice(0, histPos + 1), t.uid].slice(-200);
+      histPos = playedHist.length - 1;
+    }
+    radioRecent = [t.uid, ...radioRecent.filter(u => u !== t.uid)].slice(0, 30);
+  }
   renderNow();
 }
+
+// ---- Radio: when a track ends, play a random one that mixes with it (in the cloud as filtered; not one of the last 30)
+let radioOn = false, lastPlayed = null, radioRecent = [];
+let playedHist = [], histPos = -1, goingBack = false;
+function playFromHistory(uid) {
+  goingBack = true;
+  try {
+    if (cloud) cloud.select(uid); // with Autoplay ticked, that starts it
+    if (playingId !== uid) { playingId = null; playUid(uid); }
+  } finally { goingBack = false; }
+  renderCloudSide();
+}
+function radioBack() {
+  if (histPos <= 0) return;
+  histPos--;
+  playFromHistory(playedHist[histPos]);
+}
+function radioNext() {
+  // Forward again after an Undo
+  if (histPos < playedHist.length - 1) { histPos++; return playFromHistory(playedHist[histPos]); }
+  if (!radioOn || !cloud) return;
+  const next = cloud.relativeOf(lastPlayed ?? cloudPick?.uid ?? null, new Set(radioRecent));
+  if (!next) return;
+  cloud.select(next.id); // with Autoplay ticked, that starts it
+  if (playingId !== next.id) { playingId = null; playUid(next.id); }
+}
+function toggleRadio() {
+  radioOn = !radioOn;
+  if (radioOn && !playingId) {
+    if (cloudPick) playUid(cloudPick.uid);
+    else radioNext();
+  }
+  renderCloudSide();
+}
+audio.addEventListener('ended', () => { if (radioOn) radioNext(); });
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-cloudpick],[data-play],[data-dig],[data-want],[data-unwant],[data-alt],[data-crumb],[data-key],[data-match],[data-deezer],[data-clearcur],[data-near]');
+  const el = e.target.closest('[data-radio],[data-radionext],[data-radioback],[data-cloudpick],[data-play],[data-dig],[data-want],[data-unwant],[data-alt],[data-crumb],[data-key],[data-match],[data-deezer],[data-clearcur],[data-near]');
   if (!el) return;
   const d = el.dataset;
   if (d.play) return playUid(d.play);
   if (d.cloudpick) return cloud?.select(d.cloudpick);
+  if (d.radio !== undefined) return toggleRadio();
+  if (d.radionext !== undefined) return radioNext();
+  if (d.radioback !== undefined) return radioBack();
   if (d.dig) return showRelated(tracks.get(d.dig));
   if (d.alt) { trail = []; return showRelated(tracks.get(d.alt)); }
   if (d.crumb) { const i = Number(d.crumb), t = trail[i]; trail = trail.slice(0, i + 1); return showRelated(t, true); }
@@ -805,17 +1653,59 @@ document.addEventListener('click', e => {
   if (d.want) {
     const t = tracks.get(d.want);
     want = want.some(w => w.uid === t.uid) ? want.filter(w => w.uid !== t.uid) : [...want, { uid: t.uid, artist: t.artist, title: t.title }];
-    save('rt-want2', want); renderWant(); return renderNow();
+    saveWant(); renderWant();
+    if (want.some(w => w.uid === t.uid)) toast(`Added to "${wantBook.current}" (${want.length})`);
+    return renderNow();
   }
-  if (d.unwant) { want = want.filter(w => w.uid !== d.unwant); save('rt-want2', want); renderWant(); renderNow(); }
+  if (d.unwant) { want = want.filter(w => w.uid !== d.unwant); saveWant(); renderWant(); renderNow(); }
 });
 $('copyWant').onclick = async () => {
   try { await navigator.clipboard.writeText(want.map(w => `${w.artist} - ${w.title}`).join('\n')); $('copyWant').textContent = 'Copied'; setTimeout(() => $('copyWant').textContent = 'Copy list', 1500); }
   catch { status("Couldn't copy; select the list and copy it by hand.", true); }
 };
-$('clearWant').onclick = () => { if (want.length && confirm('Clear the want list?')) { want = []; save('rt-want2', want); renderWant(); renderNow(); } };
+$('clearWant').onclick = () => { if (want.length && confirm(`Remove every track from "${wantBook.current}"?`)) { want = []; saveWant(); renderWant(); renderNow(); } };
+$('wantPick').onchange = () => switchWant($('wantPick').value);
+$('wantNew').onclick = () => {
+  const name = (prompt('Name for the new want list (e.g. the set it\'s for):', '') || '').trim();
+  if (!name) return;
+  if (wantBook.lists[name]) return toast('There is already a list with that name.', true);
+  wantBook.lists[name] = { items: [], changed: nowStamp() };
+  switchWant(name);
+  toast(`"${name}" is now the list ☆ Want adds to.`);
+};
+$('wantRename').onclick = () => {
+  const old = wantBook.current;
+  const name = (prompt('New name for this want list:', old) || '').trim();
+  if (!name || name === old) return;
+  if (wantBook.lists[name]) return toast('There is already a list with that name.', true);
+  const lists = {};
+  for (const [k, v] of Object.entries(wantBook.lists)) lists[k === old ? name : k] = k === old ? { items: want, changed: nowStamp() } : v;
+  wantBook = { current: name, lists };
+  api('/api/wantlists/save', wantBook).catch(() => {});
+  renderWant();
+};
+$('wantDelete').onclick = () => {
+  const names = Object.keys(wantBook.lists);
+  if (names.length < 2) return;
+  if (!confirm(`Delete the want list "${wantBook.current}" (${want.length} tracks)? This can't be undone.`)) return;
+  delete wantBook.lists[wantBook.current];
+  wantBook.current = Object.keys(wantBook.lists)[0];
+  want = wantBook.lists[wantBook.current].items || [];
+  api('/api/wantlists/save', wantBook).catch(() => {});
+  save('rt-want2', want);
+  renderWant(); renderNow();
+};
 
 renderWant();
+showPlayedInfo();
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-clearplayed]')) return;
+  e.preventDefault();
+  if (!confirm(`Clear the ✓ played marks (${playedSet.size} tracks)?`)) return;
+  playedSet = new Set(); save('rt-played', []); showPlayedInfo(); renderNow();
+});
+showBpmRange();
+showStars();
 showTab(store('rt-tab', 'discover'));
 loadCollection();
 $('q').focus();

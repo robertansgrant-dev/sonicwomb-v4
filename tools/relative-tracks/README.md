@@ -59,3 +59,19 @@ mix easily, amber to ones needing a tempo nudge), double-click to play. Whole mi
 
 `cloud.js` is built from the website's code (`client/src/utils/trackCloud.ts`, the same cloud as sonicwomb.com/cloud):
 after changing that file, run `npm run build:cloud` in `client/`.
+
+## Where BPM, key, genre and stars come from
+
+- **BPM and key:** rekordbox's own analysis first (read from a copy of its library, so rekordbox can stay open),
+  then the file's tag, then the app's own measurement. A small letter shows which: **R** rekordbox, **T** tag,
+  **M** measured; hover it to see every reading. Needs `pip install pyrekordbox`; without it the app uses tags and
+  its own measurements.
+- **Stars:** your rekordbox ratings, with a Stars filter in My collection and Cloud.
+- **Genres:** from the file's tag, split where a tag lists several (`IDM;Downtempo;Trip-Hop`). Files with no genre
+  tag are looked up once on Deezer in the background (marked **D**); results are kept in `deezer_genres.json`.
+- **Energy:** always the app's own (rekordbox doesn't have one).
+
+## Want lists
+
+Several named want lists, one per set you're building: pick one in the ♥ tab and ☆ Want anywhere adds to it.
+They're kept in `wantlists.json` beside the app (not in the browser), so unfinished lists are there next time.

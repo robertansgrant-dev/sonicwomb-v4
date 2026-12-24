@@ -12,6 +12,7 @@ knows a track's BPM (measured on the full track) that is used instead.
 Needs: Python 3.9+, numpy, ffmpeg on PATH. See README.md.
 """
 
+import asyncio
 import json
 import os
 import re
@@ -511,6 +512,7 @@ def run_scan(folder: str):
             list(pool.map(work, todo))
         save_collection()
         scan["message"] = ("Stopped. " if scan["stop"] else "Done. ") + f"{len(collection['tracks'])} files analysed."
+        start_background_jobs()
     except Exception as e:
         scan["message"] = f"Scan failed: {e}"
     finally:
@@ -535,12 +537,175 @@ def scan_status():
     return {k: scan[k] for k in ("running", "done", "total", "errors", "message")} | {"seconds_left": left}
 
 
+# ---------------------------------------------------------------- rekordbox and other sources
+
+# rekordbox's own analysis of your library (BPM and key from the whole track, your star ratings), read from a
+# copy of its database (so rekordbox's files are never opened by this, and it may be running)
+REKORDBOX_DIR = Path(os.environ.get("APPDATA", "")) / "Pioneer" / "rekordbox"
+rekordbox = {"state": "loading", "tracks": {}, "message": ""}
+
+
+def path_key(path: str) -> str:
+    return os.path.normcase(os.path.normpath((path or "").replace("/", os.sep)))
+
+
+def load_rekordbox():
+    import tempfile
+    if not (REKORDBOX_DIR / "master.db").is_file():
+        rekordbox.update(state="missing", message="rekordbox's library wasn't found")
+        return
+    temp = tempfile.mkdtemp(prefix="rt_rekordbox_")
+    try:
+        import logging
+        import warnings
+        warnings.filterwarnings("ignore")
+        logging.getLogger("pyrekordbox").setLevel(logging.ERROR)
+        try:
+            from pyrekordbox import MasterDatabase
+        except ImportError:
+            try:
+                from pyrekordbox import Rekordbox6Database as MasterDatabase
+            except ImportError:
+                rekordbox.update(state="missing", message="pip install pyrekordbox to use rekordbox's BPM, keys and ratings")
+                return
+        for name in ("master.db", "master.db-wal", "master.db-shm"):
+            if (REKORDBOX_DIR / name).is_file():
+                shutil.copy2(REKORDBOX_DIR / name, temp)
+        db = MasterDatabase(path=os.path.join(temp, "master.db"))
+        found = {}
+        try:
+            for c in db.get_content().all():
+                key = c.Key.ScaleName if c.Key else None
+                found[path_key(c.FolderPath)] = {
+                    "bpm": round(c.BPM / 100, 2) if c.BPM else None,
+                    "key": key, "rating": int(c.Rating or 0),
+                }
+        finally:
+            engine = db.session.get_bind() if db.session is not None else None
+            db.close()
+            if engine is not None:
+                engine.dispose()
+        rekordbox.update(state="ready", tracks=found, message=f"{len(found)} tracks")
+    except Exception as e:
+        rekordbox.update(state="error", message=(str(e).splitlines() or [type(e).__name__])[0][:150])
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+
+
+# Genres from Deezer for files with no genre tag: looked up once each (album genre), kept in deezer_genres.json
+DEEZER_GENRES_FILE = HERE / "deezer_genres.json"
+try:
+    deezer_genres = json.loads(DEEZER_GENRES_FILE.read_text(encoding="utf-8"))  # path -> genre ("" = not found)
+except (OSError, ValueError):
+    deezer_genres = {}
+genre_job = {"running": False, "done": 0, "total": 0}
+
+
+def split_genres(text: str) -> list:
+    """'IDM;Downtempo;Trip-Hop' -> ['IDM', 'Downtempo', 'Trip-Hop'] (also , / |); duplicates dropped."""
+    out = []
+    for g in re.split(r"\s*[;,/|]\s*", text or ""):
+        g = g.strip()
+        if g and g.lower() not in (x.lower() for x in out):
+            out.append(g)
+    return out
+
+
+def deezer_genre(artist: str, title: str, albums: dict) -> str:
+    q = f"{artist} {title}".strip()
+    hits = (deezer("search", q=q, limit=5).get("data") or []) if q else []
+    norm = lambda x: re.sub(r"[^a-z0-9]+", " ", (x or "").lower()).strip()
+    want = set(w for w in norm(artist).split() if len(w) > 1)
+    hit = next((h for h in hits if not want or want & set(norm(h["artist"]["name"]).split())), None)
+    album = (hit or {}).get("album", {}).get("id")
+    if not album:
+        return ""
+    if album not in albums:
+        data = deezer(f"album/{album}")
+        albums[album] = " / ".join(g["name"] for g in (data.get("genres") or {}).get("data") or [])
+    return albums[album]
+
+
+def run_genre_job():
+    with collection_lock:
+        todo = [(p, r.get("artist", ""), r.get("title", "")) for p, r in collection["tracks"].items()
+                if not r.get("is_mix") and not split_genres(r.get("genre", "")) and p not in deezer_genres]
+    if not todo:
+        return
+    genre_job.update(running=True, done=0, total=len(todo))
+    albums = {}
+    try:
+        for i, (p, artist, title) in enumerate(todo, 1):
+            try:
+                deezer_genres[p] = deezer_genre(artist, title, albums)
+            except Exception:
+                pass  # Deezer busy or unreachable: tried again next time the app starts
+            genre_job["done"] = i
+            if i % 25 == 0:
+                DEEZER_GENRES_FILE.write_text(json.dumps(deezer_genres), encoding="utf-8")
+        DEEZER_GENRES_FILE.write_text(json.dumps(deezer_genres), encoding="utf-8")
+    finally:
+        genre_job["running"] = False
+
+
+def start_background_jobs():
+    def work():
+        load_rekordbox()
+        run_genre_job()
+    threading.Thread(target=work, daemon=True).start()
+
+
+def with_sources(path: str, r: dict) -> dict:
+    """A track as the page sees it: BPM and key from rekordbox, then the file's tag, then the app's own
+    measurement; every reading kept (bpm_sources / key_sources) so the page can show where each came from.
+    Also the rekordbox star rating, and genres split from the tag (or Deezer's, when the file has none)."""
+    rb = rekordbox["tracks"].get(path_key(path)) or {}
+    out = dict(r)
+    bpms = []
+    if rb.get("bpm"):
+        bpms.append({"from": "rekordbox", "bpm": rb["bpm"]})
+    if r.get("bpm"):
+        bpms.append({"from": r.get("bpm_from") or "audio", "bpm": r["bpm"]})
+    if r.get("bpm_alt"):
+        bpms.append({"from": "audio", "bpm": r["bpm_alt"]})
+    if bpms:
+        best = bpms[0]
+        out.update(bpm=round(best["bpm"], 1), bpm_from=best["from"], bpm_sure=best["from"] != "audio" or r.get("bpm_sure", False))
+        # A second reading that isn't the same tempo (or half / double) still counts for matching
+        other = next((b["bpm"] for b in bpms[1:] if not same_tempo(fold_bpm(b["bpm"]), fold_bpm(out["bpm"]))), None)
+        out["bpm_alt"] = round(other, 1) if other and best["from"] == "audio" else None
+    out["bpm_sources"] = bpms
+    keys = []
+    rb_name, rb_camelot = key_from_tag(rb.get("key") or "")
+    if rb_camelot:
+        keys.append({"from": "rekordbox", "key": rb_name, "camelot": rb_camelot})
+    if r.get("key_from") == "tag" and r.get("camelot"):
+        keys.append({"from": "tag", "key": r["key"], "camelot": r["camelot"]})
+    if r.get("audio_camelot"):
+        keys.append({"from": "audio", "key": r["audio_key"], "camelot": r["audio_camelot"]})
+    if keys:
+        out.update(key=keys[0]["key"], camelot=keys[0]["camelot"], key_from=keys[0]["from"],
+                   key_confidence="high" if keys[0]["from"] != "audio" else r.get("key_confidence", "low"))
+    out["key_sources"] = keys
+    out["rating"] = rb.get("rating", 0)
+    tag_genres = split_genres(r.get("genre", ""))
+    deezer_one = deezer_genres.get(path) or ""
+    out["genres"] = tag_genres or split_genres(deezer_one)
+    out["genre_from"] = "tag" if tag_genres else ("deezer" if deezer_one else "")
+    return out
+
+
 def collection_list():
     folder = settings()["folder"]
     with collection_lock:
-        tracks = [{k: v for k, v in r.items() if k not in ("size", "mtime")} | {"file": os.path.relpath(p, folder)}
+        tracks = [{k: v for k, v in with_sources(p, r).items() if k not in ("size", "mtime")} | {"file": os.path.relpath(p, folder)}
                   for p, r in collection["tracks"].items() if p.startswith(folder)]
-    return {"folder": folder, "scan": scan_status(), "tracks": tracks}
+    return {"folder": folder, "scan": scan_status(), "tracks": tracks, "sources": sources_status()}
+
+
+def sources_status():
+    return {"rekordbox": {k: rekordbox[k] for k in ("state", "message")},
+            "genres": dict(genre_job)}
 
 
 def collection_path(track_id: int):
@@ -577,7 +742,33 @@ class Handler(BaseHTTPRequestHandler):
             scan["stop"] = True
             return scan_status()
         if path == "/api/collection/status":
-            return scan_status()
+            return scan_status() | {"sources": sources_status()}
+        if path == "/api/identify/start":
+            return start_identify((body or {}).get("source", ""))
+        if path == "/api/identify/stop":
+            return stop_identify()
+        if path == "/api/identify/status":
+            return identify_status(int(params.get("since", 0)))
+        if path == "/api/identify/mixes":
+            return mix_files()
+        if path == "/api/rekordbox/sessions":
+            return rekordbox_sessions()
+        if path == "/api/rekordbox/analyse":
+            return analyse_session((body or {}).get("id", ""))
+        if path == "/api/analyse_ids":
+            return analyse_ids((body or {}).get("ids", []))
+        if path == "/api/rekordbox/playlists":
+            return rekordbox_playlists()
+        if path == "/api/rekordbox/save_playlist":
+            return save_playlist((body or {}).get("name", ""), (body or {}).get("ids", []), (body or {}).get("folder"))
+        if path == "/api/wantlists":
+            return load_wantlists()
+        if path == "/api/wantlists/save":
+            return save_wantlists(body or {})
+        if path == "/api/rekordbox/folders":
+            return rekordbox_folders()
+        if path == "/api/rekordbox/save":
+            return save_session((body or {}).get("date", ""), (body or {}).get("lines", []))
         if path == "/api/window":
             return window_action((body or {}).get("action", ""))
         if path == "/api/mix":
@@ -658,6 +849,506 @@ def add_winget_ffmpeg_to_path() -> None:
     for bin_dir in sorted(packages.glob("Gyan.FFmpeg*/ffmpeg-*/bin"), reverse=True):
         os.environ["PATH"] = f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
         return
+
+
+# ---------------------------------------------------------------- Identify tracks (Shazam) and rekordbox History
+
+# identify.py (the "Identify tracks" tool, one folder up) does the work; its messages come here instead of a console
+MY_MIXES = r"Z:\__My Mixes"
+identify_job = {"running": False, "stopping": False, "log": [], "status": "", "done": 0, "total": 0,
+                "lines": [], "out": "", "error": "", "name": ""}
+identify_ctl = {"loop": None, "task": None}
+
+
+def identify_module():
+    tools = str(HERE.parent)
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import identify
+    return identify
+
+
+def job_log(message) -> None:
+    for line in str(message).split("\n"):
+        identify_job["log"].append(line)
+        m = re.match(r"\s*\[(\d+)/(\d+)\]", line)
+        if m:  # "[12/202] …" (and "[3/15]" while re-checking doubtful samples)
+            identify_job["done"], identify_job["total"] = int(m.group(1)), int(m.group(2))
+    del identify_job["log"][:-3000]
+
+
+def run_identify(text: str, every: int = 30, clip: int = 12):
+    idf = identify_module()
+
+    def fail(message):
+        raise RuntimeError(str(message).strip())
+
+    idf.log, idf.fail = job_log, fail
+    idf.status_line = lambda t: identify_job.update(status=t.strip())
+    idf.stopped_early = False
+    source = None
+    try:
+        idf.check_prerequisites()
+        source = idf.resolve(text)
+        identify_job["name"] = source.name
+        if identify_job["stopping"]:
+            raise RuntimeError("Stopped before it started.")
+        loop = asyncio.new_event_loop()
+        identify_ctl["loop"] = loop
+        task = loop.create_task(idf.identify(source.audio, source.name, every, clip))
+        identify_ctl["task"] = task
+        try:
+            samples = loop.run_until_complete(task)
+        finally:
+            identify_ctl.update(loop=None, task=None)
+            loop.close()
+        rows = idf.build_tracklist(samples, every)
+        if not any(found for _, found in rows):
+            identify_job["error"] = "No tracks were recognised."
+            return
+        lines = [idf.format_line(n, found) for n, (_, found) in enumerate(rows, 1)]
+        source.out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        identify_job.update(lines=lines, out=str(source.out_path))
+        job_log(f"\nSaved to {source.out_path}")
+    except BaseException as e:  # fail() above, Deezer / network trouble, or SystemExit from deep inside
+        identify_job["error"] = (str(e).strip() or type(e).__name__)[:400]
+    finally:
+        if source is not None and source.temp_dir:
+            shutil.rmtree(source.temp_dir, ignore_errors=True)
+        identify_job.update(running=False, stopping=False, status="")
+
+
+def start_identify(text: str):
+    text = (text or "").strip().strip('"')
+    if not text:
+        raise ValueError("Paste a file path or a link first")
+    if not identify_job["running"]:
+        identify_job.update(running=True, stopping=False, log=[], status="", done=0, total=0, lines=[], out="", error="", name="")
+        threading.Thread(target=run_identify, args=(text,), daemon=True).start()
+    return identify_status(0)
+
+
+def stop_identify():
+    """Like Ctrl+C in the window: stops asking Shazam and writes the tracklist found so far."""
+    if identify_job["running"]:
+        identify_job["stopping"] = True
+        loop, task = identify_ctl["loop"], identify_ctl["task"]
+        if loop and task:
+            loop.call_soon_threadsafe(task.cancel)
+    return identify_status(0)
+
+
+def identify_status(since: int):
+    j = identify_job
+    return {k: j[k] for k in ("running", "stopping", "status", "done", "total", "lines", "out", "error", "name")} | {
+        "log": j["log"][since:], "log_end": len(j["log"])}
+
+
+def mix_files():
+    """Whole mixes to identify: your own mixes folder, and the long files in the analysed collection."""
+    out, seen = [], set()
+    if os.path.isdir(MY_MIXES):
+        for root, _, names in os.walk(MY_MIXES):
+            for n in names:
+                p = os.path.join(root, n)
+                if Path(n).suffix.lower() in AUDIO_TYPES and os.path.getsize(p) > 20 * 1048576:
+                    seen.add(path_key(p))
+                    # Folder and file: CD rips are just "01 Track 01", but their folder is the mix's name
+                    folder = os.path.relpath(root, MY_MIXES)
+                    name = Path(n).stem if folder == "." else f"{folder} › {Path(n).stem}"
+                    out.append({"path": p, "name": name, "where": "My Mixes",
+                                "done": Path(p).with_name(f"{Path(p).stem}_tracklist.txt").is_file()})
+    with collection_lock:
+        for p, r in collection["tracks"].items():
+            if r.get("is_mix") and path_key(p) not in seen:
+                out.append({"path": p, "name": Path(p).stem, "where": "DJ Library", "minutes": round((r.get("duration") or 0) / 60),
+                            "done": Path(p).with_name(f"{Path(p).stem}_tracklist.txt").is_file()})
+    return sorted(out, key=lambda m: (m["where"] != "My Mixes", m["name"].lower()))
+
+
+def rekordbox_sessions():
+    """Every rekordbox History session with tracks, newest first, as paste-ready lines."""
+    import tempfile
+    tools = str(HERE.parent)
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import rekordbox_tracklist as rt
+    temp = tempfile.mkdtemp(prefix="rt_history_")
+    try:
+        for name in ("master.db", "master.db-wal", "master.db-shm"):
+            if (REKORDBOX_DIR / name).is_file():
+                shutil.copy2(REKORDBOX_DIR / name, temp)
+        sessions = rt.read_sessions(temp, with_paths=True)
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+    session_cache.clear()
+    out = []
+    for sid, name, date, tracks in sessions:
+        session_cache[str(sid)] = tracks
+        out.append({"id": str(sid), "name": name, "date": str(date)[:16],
+                    "lines": [f"{n:02d}. {f'{a} - {t}' if a else t}" for n, (a, t, _) in enumerate(tracks, 1)]})
+    return out
+
+
+session_cache = {}  # session id -> [(artist, title, path)], from the last read
+
+
+# ---- How well one track goes into the next: key (Camelot steps), tempo (counting half / double time), energy
+
+def camelot_parts(c):
+    m = re.match(r"^(\d{1,2})([AB])$", c or "")
+    return (int(m.group(1)), m.group(2)) if m else None
+
+
+def key_fit(a, b):
+    x, y = camelot_parts(a), camelot_parts(b)
+    if not x or not y:
+        return None, ""
+    d = abs(x[0] - y[0])
+    d = min(d, 12 - d)
+    if x[1] == y[1]:
+        if d == 0:
+            return 100, "same key"
+        if d == 1:
+            return 90, "next key round the wheel"
+        if d == 2:
+            return 55, "two steps round the wheel (an energy lift at best)"
+        return 15, "key clash"
+    if d == 0:
+        return 85, "relative major / minor"
+    if d == 1:
+        return 60, "diagonal step (works sometimes)"
+    return 15, "key clash"
+
+
+def tempo_gap(a, b):
+    xs = [v for v in (a.get("bpm"), a.get("bpm_alt")) if v]
+    ys = [v for v in (b.get("bpm"), b.get("bpm_alt")) if v]
+    if not xs or not ys:
+        return None
+    return min(abs(x * f / y - 1) for x in xs for y in ys for f in (1, 2, 0.5)) * 100
+
+
+def tempo_fit(gap):
+    if gap is None:
+        return None
+    if gap <= 2:
+        return 100
+    if gap <= 4:
+        return 85
+    if gap <= 6:
+        return 65
+    if gap <= 8:
+        return 45
+    return max(0, 45 - (gap - 8) * 5)
+
+
+def energy_fit(a, b):
+    if not a.get("energy") or not b.get("energy"):
+        return None
+    d = abs(a["energy"] - b["energy"])
+    return 100 if d <= 1 else 75 if d == 2 else 50 if d == 3 else 25
+
+
+def transition(a, b):
+    """Fit of mixing a into b, 0-100, from key (45 %), tempo (40 %) and energy (15 %), and what each part says."""
+    k, why = key_fit(a.get("camelot"), b.get("camelot"))
+    gap = tempo_gap(a, b)
+    t = tempo_fit(gap)
+    e = energy_fit(a, b)
+    parts = [(w, v) for w, v in ((0.45, k), (0.40, t), (0.15, e)) if v is not None]
+    score = round(sum(w * v for w, v in parts) / sum(w for w, _ in parts)) if parts else None
+    return {"score": score, "key": k, "key_note": why, "tempo": t, "gap": None if gap is None else round(gap, 1),
+            "energy": e, "energy_change": (b["energy"] - a["energy"]) if a.get("energy") and b.get("energy") else None}
+
+
+def track_facts(path, artist, title, merged):
+    r = merged.get(path_key(path))
+    if r:
+        return {"artist": r.get("artist") or artist, "title": r.get("title") or title, "bpm": r.get("bpm"), "bpm_alt": r.get("bpm_alt"),
+                "camelot": r.get("camelot"), "key": r.get("key"), "energy": r.get("energy"), "id": r.get("id"), "known": True}
+    # Not in the analysed collection: rekordbox's own BPM / key if it has them
+    rb = rekordbox["tracks"].get(path_key(path)) or {}
+    name, code = key_from_tag(rb.get("key") or "")
+    return {"artist": artist, "title": title, "bpm": rb.get("bpm"), "bpm_alt": None, "camelot": code, "key": name,
+            "energy": None, "id": None, "known": False}
+
+
+def analyse_session(sid: str):
+    tracks = session_cache.get(str(sid))
+    if tracks is None:
+        rekordbox_sessions()
+        tracks = session_cache.get(str(sid))
+    if not tracks:
+        raise ValueError("That session wasn't found; press Read again")
+    return analyse_tracks(tracks)
+
+
+def analyse_ids(ids):
+    """Analysis of tracks from the collection, by id (the playlist being built)."""
+    tracks = []
+    for i in ids:
+        p = collection_path(int(i))
+        if p:
+            r = collection["tracks"].get(p, {})
+            tracks.append((r.get("artist", ""), r.get("title", ""), p))
+    if len(tracks) < 2:
+        raise ValueError("Add at least two tracks first")
+    return analyse_tracks(tracks)
+
+
+def analyse_tracks(tracks):
+    """tracks: [(artist, title, path)] in playing order."""
+    with collection_lock:
+        merged = {path_key(p): with_sources(p, r) for p, r in collection["tracks"].items() if not r.get("is_mix") and not r.get("error")}
+    items = [track_facts(p, a, t, merged) for a, t, p in tracks]
+    used = {path_key(p) for _, _, p in tracks}
+    pool = [r for k, r in merged.items() if k not in used and r.get("bpm") and r.get("camelot")]
+
+    def brief(r, score=None):
+        return {"id": r.get("id"), "artist": r.get("artist"), "title": r.get("title"), "bpm": r.get("bpm"),
+                "camelot": r.get("camelot"), "key": r.get("key"), "energy": r.get("energy"), "score": score}
+
+    def best_between(a, b, n=3):
+        """Tracks that fit well after a and before b (or just after a / before b at the ends)."""
+        ranked = []
+        for r in pool:
+            s1 = transition(a, r)["score"] if a else 100
+            s2 = transition(r, b)["score"] if b else 100
+            if s1 is None or s2 is None:
+                continue
+            ranked.append((min(s1, s2) + (s1 + s2) / 200, min(s1, s2), r))
+        ranked.sort(key=lambda x: -x[0])
+        return [brief(r, low) for _, low, r in ranked[:n]]
+
+    steps = [transition(items[i], items[i + 1]) for i in range(len(items) - 1)]
+    for i, st in enumerate(steps):
+        if st["score"] is not None and st["score"] < 60:
+            st["fillers"] = best_between(items[i], items[i + 1])
+    for i, it in enumerate(items):
+        around = [x["score"] for x in (steps[i - 1] if i > 0 else None, steps[i] if i < len(steps) else None) if x and x["score"] is not None]
+        it["fit"] = round(sum(around) / len(around)) if around else None
+        # A track that sits badly both coming in and going out (or at an end, its one transition)
+        it["bad"] = bool(around) and max(around) < 60
+        if it["bad"]:
+            it["swaps"] = best_between(items[i - 1] if i > 0 else None, items[i + 1] if i + 1 < len(items) else None)
+    scored = [x["score"] for x in steps if x["score"] is not None]
+    return {"tracks": items, "steps": steps, "overall": round(sum(scored) / len(scored)) if scored else None,
+            "rough": sum(1 for x in scored if x < 60), "unknown": sum(1 for it in items if not it["bpm"] or not it["camelot"])}
+
+
+# ---- rekordbox playlists: read them, and save new ones into rekordbox (in a "Relative Tracks" folder)
+
+PLAYLIST_FOLDER = "Relative Tracks"
+# A dated copy of rekordbox's database before every save (beside the test copy when RT_REKORDBOX_DIR is set)
+BACKUP_DIR = Path(os.environ["RT_REKORDBOX_DIR"]) / "backups" if os.environ.get("RT_REKORDBOX_DIR") else HERE / "rekordbox-backups"
+
+
+def rekordbox_db_dir() -> Path:
+    # RT_REKORDBOX_DIR: a copy to test saving against, instead of the real library
+    return Path(os.environ.get("RT_REKORDBOX_DIR") or REKORDBOX_DIR)
+
+
+def open_master(folder):
+    import logging
+    import warnings
+    warnings.filterwarnings("ignore")
+    logging.getLogger("pyrekordbox").setLevel(logging.ERROR)
+    try:
+        from pyrekordbox import MasterDatabase
+    except ImportError:
+        from pyrekordbox import Rekordbox6Database as MasterDatabase
+    return MasterDatabase(path=os.path.join(str(folder), "master.db"))
+
+
+def close_master(db):
+    engine = db.session.get_bind() if db.session is not None else None
+    db.close()
+    if engine is not None:
+        engine.dispose()
+
+
+def collection_ids_by_path():
+    with collection_lock:
+        return {path_key(p): r.get("id") for p, r in collection["tracks"].items()}
+
+
+def rekordbox_playlists():
+    """Your normal rekordbox playlists (not smart ones or folders), in rekordbox's order, with their tracks."""
+    import tempfile
+    temp = tempfile.mkdtemp(prefix="rt_playlists_")
+    try:
+        for name in ("master.db", "master.db-wal", "master.db-shm"):
+            if (rekordbox_db_dir() / name).is_file():
+                shutil.copy2(rekordbox_db_dir() / name, temp)
+        db = open_master(temp)
+        try:
+            ids = collection_ids_by_path()
+            all_pl = db.get_playlist().all()
+            names = {str(p.ID): p.Name for p in all_pl}
+            out = []
+            for p in sorted(all_pl, key=lambda p: (str(p.ParentID), p.Seq or 0)):
+                if p.Attribute != 0:  # 1 = folder, 4 = smart playlist
+                    continue
+                songs = sorted(p.Songs, key=lambda s: s.TrackNo or 0)
+                tracks = []
+                for sp in songs:
+                    c = sp.Content
+                    if not c:
+                        continue
+                    tracks.append({"artist": c.ArtistName or "", "title": c.Title or "", "path": c.FolderPath or "",
+                                   "id": ids.get(path_key(c.FolderPath or ""))})
+                out.append({"id": str(p.ID), "name": p.Name, "folder": names.get(str(p.ParentID), ""), "tracks": tracks})
+        finally:
+            close_master(db)
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+    return out
+
+
+def rekordbox_running() -> bool:
+    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq rekordbox.exe", "/NH"], capture_output=True, text=True).stdout
+    return "rekordbox.exe" in out.lower()
+
+
+# ---- Named want lists (sets built over time), kept in a file so they don't depend on the browser's storage
+
+WANTLISTS_FILE = Path(os.environ.get("RT_WANTLISTS") or HERE / "wantlists.json")  # RT_WANTLISTS: a test file instead
+
+
+def load_wantlists():
+    try:
+        return json.loads(WANTLISTS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_wantlists(book: dict):
+    lists = book.get("lists")
+    if not isinstance(lists, dict) or not lists:
+        raise ValueError("Nothing to save")
+    clean = {"current": str(book.get("current") or next(iter(lists))), "lists": {}}
+    for name, lst in lists.items():
+        items = [{"uid": str(i.get("uid", "")), "artist": str(i.get("artist", "")), "title": str(i.get("title", ""))}
+                 for i in (lst or {}).get("items", []) if isinstance(i, dict)]
+        clean["lists"][str(name)[:120]] = {"items": items, "changed": (lst or {}).get("changed") or time.strftime("%Y-%m-%d %H:%M")}
+    tmp = WANTLISTS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(clean, indent=1), encoding="utf-8")
+    os.replace(tmp, WANTLISTS_FILE)
+    return {"ok": True}
+
+
+def rekordbox_folders():
+    """rekordbox's playlist folders ("A / B" for one inside another), for Save as."""
+    import tempfile
+    temp = tempfile.mkdtemp(prefix="rt_folders_")
+    try:
+        for name in ("master.db", "master.db-wal", "master.db-shm"):
+            if (rekordbox_db_dir() / name).is_file():
+                shutil.copy2(rekordbox_db_dir() / name, temp)
+        db = open_master(temp)
+        try:
+            all_pl = {str(p.ID): p for p in db.get_playlist().all()}
+            def full(p):
+                parts, seen = [], set()
+                while p is not None and str(p.ID) not in seen:
+                    seen.add(str(p.ID))
+                    parts.append(p.Name)
+                    p = all_pl.get(str(p.ParentID))
+                return " / ".join(reversed(parts))
+            folders = sorted(({"id": str(p.ID), "name": full(p)} for p in all_pl.values() if p.Attribute == 1), key=lambda f: f["name"].lower())
+        finally:
+            close_master(db)
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+    return folders
+
+
+def save_playlist(name: str, ids: list, folder_id=None):
+    """folder_id: None = the Relative Tracks folder (made if missing), "root" = top level, else a folder's id."""
+    """Writes a new playlist into rekordbox's database. Only with rekordbox closed; backs the database up first;
+    only adds (a new playlist in the Relative Tracks folder); reads it back to check."""
+    name = re.sub(r"\s+", " ", (name or "")).strip()[:120]
+    if not name:
+        raise ValueError("Give the playlist a name first")
+    folder = rekordbox_db_dir()
+    if not (folder / "master.db").is_file():
+        raise ValueError("rekordbox's library wasn't found")
+    if not os.environ.get("RT_REKORDBOX_DIR") and rekordbox_running():
+        raise ValueError("Close rekordbox first, then press Save again (rekordbox would overwrite the new playlist)")
+    paths = [collection_path(int(i)) for i in ids]
+    paths = [p for p in paths if p]
+    if not paths:
+        raise ValueError("The playlist is empty")
+    # Backup: a dated copy of the database files
+    stamp = time.strftime("%Y-%m-%d %H-%M-%S")
+    backup = BACKUP_DIR / stamp
+    backup.mkdir(parents=True, exist_ok=True)
+    for n in ("master.db", "master.db-wal", "master.db-shm"):
+        if (folder / n).is_file():
+            shutil.copy2(folder / n, backup / n)
+    db = open_master(folder)
+    missing = []
+    try:
+        contents = {path_key(c.FolderPath or ""): c for c in db.get_content().all()}
+        found = []
+        for p in paths:
+            c = contents.get(path_key(p))
+            if c is None:
+                missing.append(Path(p).name)
+            else:
+                found.append(c)
+        if not found:
+            raise ValueError("None of these tracks are in rekordbox's collection yet")
+        if folder_id == "root":
+            parent = None
+        elif folder_id:
+            parent = next((pl for pl in db.get_playlist().all() if pl.Attribute == 1 and str(pl.ID) == str(folder_id)), None)
+            if parent is None:
+                raise ValueError("That rekordbox folder wasn't found; press Read again")
+        else:
+            parent = next((pl for pl in db.get_playlist().all() if pl.Attribute == 1 and pl.Name == PLAYLIST_FOLDER), None)
+            if parent is None:
+                parent = db.create_playlist_folder(PLAYLIST_FOLDER)
+        parent_id = str(parent.ID) if parent is not None else "root"
+        taken = {pl.Name for pl in db.get_playlist().all() if (str(pl.ParentID) == parent_id) or (parent is None and str(pl.ParentID) in ("root", "0", "None", ""))}
+        final = name
+        n = 2
+        while final in taken:
+            final = f"{name} ({n})"
+            n += 1
+        parent_name = parent.Name if parent is not None else "top level"
+        playlist = db.create_playlist(final, parent=parent)
+        for c in found:
+            db.add_to_playlist(playlist, c)
+        db.commit()
+        new_id = str(playlist.ID)
+    finally:
+        close_master(db)
+    # Check: read it back from the database on disk
+    check = open_master(folder)
+    try:
+        q = check.get_playlist(ID=new_id)  # the playlist itself, or a query for it, depending on the version
+        pl = q.one_or_none() if hasattr(q, "one_or_none") else q
+        saved = len(pl.Songs) if pl is not None else 0
+    finally:
+        close_master(check)
+    if saved != len(found):
+        raise ValueError(f"Saved, but reading it back found {saved} of {len(found)} tracks. The backup is in {backup}")
+    # Keep the last 20 backups
+    for old in sorted(BACKUP_DIR.iterdir())[:-20]:
+        shutil.rmtree(old, ignore_errors=True)
+    return {"name": final, "folder": parent_name, "tracks": saved, "missing": missing, "backup": str(backup)}
+
+
+def save_session(date: str, lines: list):
+    """A session's tracklist to Downloads, named like the Rekordbox tracklist shortcut does."""
+    folder = Path.home() / "Downloads"
+    folder = folder if folder.is_dir() else Path.home()
+    safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", str(date)[:10]).strip(" .") or "rekordbox"
+    path = folder / f"rekordbox {safe} ({len(lines)} tracks)_tracklist.txt"
+    path.write_text("\n".join(str(l) for l in lines) + "\n", encoding="utf-8")
+    return {"path": str(path)}
 
 
 # ---------------------------------------------------------------- The app window
@@ -750,6 +1441,7 @@ def main() -> None:
         open_app_window(address)
         return
     print(f"Relative Tracks is running at {address}")
+    start_background_jobs()
     if "--no-browser" in sys.argv:
         print("Press Ctrl+C to stop.")
         try:
@@ -768,6 +1460,13 @@ def main() -> None:
             threading.Event().wait()
     except KeyboardInterrupt:
         pass
+    # Identifying: stop and write the tracklist found so far (up to 20 s)
+    if identify_job["running"]:
+        stop_identify()
+        for _ in range(40):
+            if not identify_job["running"]:
+                break
+            time.sleep(0.5)
     # A scan still running: let the tracks in progress finish and save (up to half a minute)
     if scan.get("running"):
         scan["stop"] = True

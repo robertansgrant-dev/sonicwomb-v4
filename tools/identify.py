@@ -66,6 +66,12 @@ def log(message: str) -> None:
     print(message, file=sys.stderr, flush=True)
 
 
+def status_line(text: str) -> None:
+    """A line rewritten in place (download progress). The Relative Tracks app replaces this and log()."""
+    sys.stderr.write(f"\r{text}")
+    sys.stderr.flush()
+
+
 def add_winget_ffmpeg_to_path() -> None:
     # A shortcut started from Explorer can miss a PATH change made since you logged in
     packages = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages"
@@ -357,8 +363,7 @@ def download_source(url: str) -> Source:
         pct = min(int(done * 100 / total), 99) if total else 0
         if pct > shown[0]:  # yt-dlp revises its size estimate, so never step backwards
             shown[0] = pct
-            sys.stderr.write(f"\r  Downloading: {pct}%  ({done / 1048576:.0f} MB)   ")
-            sys.stderr.flush()
+            status_line(f"  Downloading: {pct}%  ({done / 1048576:.0f} MB)   ")
 
     options = {
         "format": "bestaudio/best",
@@ -376,7 +381,7 @@ def download_source(url: str) -> Source:
     except Exception as e:
         shutil.rmtree(temp_dir, ignore_errors=True)
         fail(f"\nCouldn't download {url}\n{short_error(e)}")
-    sys.stderr.write("\r  Downloaded.                              \n")
+    status_line("  Downloaded.                              \n")
     files =[f for f in Path(temp_dir).iterdir() if f.is_file()]
     if not files:
         shutil.rmtree(temp_dir, ignore_errors=True)
