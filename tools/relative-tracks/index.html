@@ -53,6 +53,15 @@
   .cloud-wrap { display: flex; gap: 12px; align-items: stretch; }
   #cloudBox { flex: 1; min-width: 0; height: 72vh; min-height: 300px; border-radius: 12px; border: 1px solid #2f2f44;
               background: radial-gradient(ellipse at center, #10102a, #050508); overflow: hidden; }
+  #cloudBar { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 3; padding: 6px 10px; border-radius: 10px;
+              background: rgba(8, 8, 20, 0.72); border: 1px solid rgba(255,255,255,0.12); backdrop-filter: blur(4px); font-size: 13px; }
+  #cloudBar .cb-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #cloudBar button { padding: 3px 9px; font-size: 13px; }
+  #cloudBar button:disabled { opacity: .4; }
+  #cloudBar .cb-gap { width: 1px; height: 20px; background: rgba(255,255,255,0.15); margin: 0 4px; }
+  #cloudBar .cb-name { border: 0; background: none; padding: 0; text-align: left; min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #cloudBar .cb-hint { color: var(--dim); font-size: 12px; }
+  #cloudBar .seek { margin-top: 4px; }
   #cloudSide { width: 320px; flex-shrink: 0; background: var(--panel); border: 1px solid #2f2f44; border-radius: 12px; padding: 12px;
                height: 72vh; min-height: 300px; display: flex; flex-direction: column; font-size: 14px; }
   /* Genre picker: tick boxes, so several similar genres can go together */
@@ -1508,6 +1517,7 @@ function syncTrail() {
 function trailInfo() {
   if (!trailOn()) return '';
   const list = plNew.uids.map(u => tracks.get(u)).filter(Boolean);
+  if (!list.length) return ''; // the collection hasn't loaded yet
   const last = list[list.length - 1];
   const stop = t => `<span style="white-space:nowrap"><b>${esc(t.camelot || '?')}</b> ${t.bpm ? Math.round(t.bpm) : '?'}${t.energy ? ` <span style="color:${CLOUD_ENERGY_COLOURS[t.energy]}">E${t.energy}</span>` : ''}</span>`;
   const from = Math.max(0, list.length - 5);
@@ -1518,23 +1528,35 @@ function trailInfo() {
 }
 $('cloudTrail').checked = store('rt-cloud-trail', true);
 $('cloudTrail').onchange = () => { save('rt-cloud-trail', $('cloudTrail').checked); syncTrail(); };
+// The transport, in a see-through bar along the bottom of the cloud itself (so it's there in full screen too)
 function nowPlaying() {
-  const radioRow = `<div style="margin-top:10px;padding-top:8px;border-top:1px solid #2f2f44;flex-shrink:0;display:flex;gap:8px;align-items:center;font-size:13px">
-    <button data-radio aria-pressed="${radioOn}" title="Radio: when a track ends, play a random track that mixes with it"
-      style="${radioOn ? 'background:var(--cyan);color:#000;border-color:var(--cyan)' : ''}">📻 Radio${radioOn ? ' on' : ''}</button>
-    <button data-radioback ${histPos > 0 ? '' : 'disabled style="opacity:.4"'} title="Undo: back to the track before">↶ Undo</button>
-    <button data-radionext ${radioOn || histPos < playedHist.length - 1 ? '' : 'disabled style="opacity:.4"'} title="Next: forward again after an Undo, otherwise another track that mixes with this one">⏭ Next</button>
-    <span style="color:var(--dim);font-size:12px;line-height:1.2">${radioOn ? 'plays a track that mixes with each one' : 'random tracks that mix'}</span></div>`;
+  const lit = c => `background:${c};color:#000;border-color:${c}`;
   const t = playingId && tracks.get(playingId);
-  if (!t) return radioRow;
-  return radioRow + `<div style="margin-top:8px;flex-shrink:0">
-    <div style="display:flex;gap:8px;align-items:center;font-size:13px">
-      <button data-play="${t.uid}" aria-label="Stop" style="padding:2px 8px">■</button>
-      <button data-cloudpick="${t.uid}" title="Show it in the cloud" style="border:0;background:none;padding:0;text-align:left;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-        <span style="color:var(--cyan)">Playing:</span> ${t.artist ? `${esc(t.artist)} <span style="color:var(--dim)">-</span> ` : ''}${esc(t.title)}</button>
-    </div>${seekBar(t)}</div>`;
+  return `<div class="cb-row">
+    <button data-radio aria-pressed="${radioOn}" title="Radio: when a track ends, play a random track that mixes with it" style="${radioOn ? lit('var(--cyan)') : ''}">📻 Radio${radioOn ? ' on' : ''}</button>
+    <button data-radioback ${histPos > 0 ? '' : 'disabled'} title="Undo: back to the track before">↶ Undo</button>
+    <button data-radionext ${radioOn || histPos < playedHist.length - 1 ? '' : 'disabled'} title="Next: forward again after an Undo, otherwise another track that mixes with this one">⏭ Next</button>
+    <span class="cb-gap"></span>
+    <button data-auto aria-pressed="${autoOn}" title="${autoOn ? 'Stop adding (the playlist is kept, ready to save in Rekordbox playlists)' : 'Start a new playlist: every track the radio plays goes into it, in order, and none is played twice'}"
+      style="${autoOn ? lit('#c084fc') : ''}">┄ Autoplaylist${autoOn ? ` on · ${plNew.uids.length}` : ''}</button>
+    ${autoOn || plNew.uids.length ? `<button data-autoclear title="Empty the new playlist, so any track can play again">Clear</button>` : ''}
+    ${t ? `<span class="cb-gap"></span><button data-play="${t.uid}" aria-label="Stop" title="Stop">■</button>
+      <button class="cb-name" data-cloudpick="${t.uid}" title="Show it in the cloud"><span style="color:var(--cyan)">Playing:</span> ${t.artist ? `${esc(t.artist)} <span style="color:var(--dim)">-</span> ` : ''}${esc(t.title)}</button>`
+      : `<span class="cb-hint">${radioOn ? 'plays a track that mixes with each one' : autoOn ? 'adding each track · no repeats' : 'click a dot, then ▶ · or 📻 Radio for random tracks that mix'}</span>`}
+  </div>${t ? seekBar(t) : ''}`;
+}
+function renderCloudBar() {
+  if (!cloud) return;
+  let bar = $('cloudBar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'cloudBar';
+    $('cloudBox').appendChild(bar);
+  }
+  setHTML(bar, nowPlaying());
 }
 function renderCloudSide() {
+  renderCloudBar();
   const side = $('cloudSide');
   if (!cloudPick) {
     return setHTML(side, `<div style="flex:1"><b>How to read it</b>
@@ -1542,7 +1564,7 @@ function renderCloudSide() {
       <p><span style="color:var(--cyan)">Out from the middle</span>: BPM, slow inside, fast outside.</p>
       <p><span style="color:var(--cyan)">Height and colour</span>: energy, E1 low to E10 high.</p>
       <p>Click a dot: <span style="color:var(--cyan)">cyan lines</span> go to tracks that mix easily (in key, within 3% tempo), <span style="color:var(--amber)">amber</span> to ones that need a nudge (within 8%).</p>
-      <p><span style="color:#c084fc">Dotted line</span>: your new playlist in order (+ Playlist adds the selected track to its end).</p></div>${trailInfo()}${nowPlaying()}`);
+      <p><span style="color:#c084fc">Dotted line</span>: your new playlist in order (+ Playlist adds the selected track to its end).</p></div>${trailInfo()}`);
   }
   const t = tracks.get(cloudPick.uid);
   const fresh = cloudPick.matches.filter(m => !m.used), used = cloudPick.matches.filter(m => m.used);
@@ -1570,7 +1592,7 @@ function renderCloudSide() {
     <ul>${[...easy, ...nudge, ...used].map(m => `<li><button data-cloudpick="${m.track.id}"${m.used ? ' style="opacity:.45" title="Already in the playlist"' : ''}>
       <span class="k" style="color:${m.tone === 'easy' ? 'var(--cyan)' : 'var(--amber)'}">${esc(m.track.camelot)}</span>
       <span class="n${pdim(m.track.id)}">${pmark(m.track.id)}${m.track.artist ? `${esc(m.track.artist)} <span style="color:var(--dim)">-</span> ` : ''}<span style="color:#c8c8d8">${esc(m.track.title)}</span></span>
-      <span style="color:var(--dim)">${m.used ? `#${plNew.uids.indexOf(m.track.id) + 1} ` : ''}${m.tempo.toFixed(1)}%</span></button></li>`).join('') || '<li style="color:var(--dim)">Nothing in your collection mixes easily with it.</li>'}</ul>${trailInfo()}${nowPlaying()}`);
+      <span style="color:var(--dim)">${m.used ? `#${plNew.uids.indexOf(m.track.id) + 1} ` : ''}${m.tempo.toFixed(1)}%</span></button></li>`).join('') || '<li style="color:var(--dim)">Nothing in your collection mixes easily with it.</li>'}</ul>${trailInfo()}`);
 }
 $('cloudWhole').onclick = () => { cloud?.select(null); cloud?.overview(); };
 document.addEventListener('click', e => { if (e.target.closest('[data-cloudclear]')) cloud?.select(null); });
@@ -1686,7 +1708,13 @@ function playUid(uid) {
   if (playingId === t.uid) { audio.pause(); playingId = null; }
   else {
     audio.src = t.preview;
-    audio.play().catch(() => { status("Couldn't play that.", true); if (radioOn) setTimeout(radioNext, 300); });
+    // A newer track replacing this one before it starts (AbortError) isn't a failure; only skip on when this one is still current
+    const uid = t.uid;
+    audio.play().catch(e => {
+      if (e?.name === 'AbortError' || playingId !== uid) return;
+      status("Couldn't play that.", true);
+      if (radioOn) setTimeout(() => { if (playingId === uid) radioNext(); }, 300);
+    });
     playingId = t.uid;
     lastPlayed = t.uid;
     markPlayed(t.uid);
@@ -1699,6 +1727,39 @@ function playUid(uid) {
     radioRecent = [t.uid, ...radioRecent.filter(u => u !== t.uid)].slice(0, 30);
   }
   renderNow();
+}
+
+// ---- Autoplaylist: a new playlist that every track played goes into (with Radio choosing), drawn as the trail;
+// the radio doesn't pick a track already in it until it's cleared or Autoplaylist is started again
+let autoOn = false;
+// Added once it really plays (a file that won't play stays out)
+audio.addEventListener('playing', () => { if (playingId) autoAdd(playingId); });
+function autoAdd(uid) {
+  if (!autoOn || !uid.startsWith('c') || plNew.uids.includes(uid)) return;
+  plNew.uids.push(uid);
+  plSaveState();
+  renderPlaylistViews();
+}
+function toggleAuto() {
+  if (autoOn) { autoOn = false; toast(`Autoplaylist stopped: "${plNew.name}" (${plNew.uids.length} track${plNew.uids.length === 1 ? '' : 's'}) is in Rekordbox playlists, ready to save.`); return renderCloudSide(); }
+  if (plNew.uids.length && !confirm(`Start a new playlist?
+
+The new playlist you're building (${plNew.uids.length} tracks) will be replaced. Save it first in Rekordbox playlists if you want to keep it.`)) return;
+  const d = new Date();
+  plNew = { name: `Autoplaylist ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${d.toTimeString().slice(0, 5)}`, uids: [] };
+  autoOn = true;
+  if (!$('cloudTrail').checked) { $('cloudTrail').checked = true; save('rt-cloud-trail', true); }
+  plSaveState(); renderPlaylistViews();
+  if (playingId) autoAdd(playingId);
+  if (!radioOn) toggleRadio(); // starts the selected track, or a random one, when nothing is playing
+  else renderCloudSide();
+}
+function clearAuto() {
+  if (plNew.uids.length && !confirm(`Clear "${plNew.name || 'the new playlist'}" (${plNew.uids.length} tracks)? Every track can be played again.`)) return;
+  plNew = { name: plNew.name, uids: [] };
+  plSaveState(); renderPlaylistViews();
+  if (autoOn && playingId) autoAdd(playingId);
+  renderCloudSide();
 }
 
 // ---- Radio: when a track ends, play a random one that mixes with it (in the cloud as filtered; not one of the last 30)
@@ -1714,6 +1775,9 @@ function playFromHistory(uid) {
 }
 function radioBack() {
   if (histPos <= 0) return;
+  // Undo in an autoplaylist takes the undone track back out (Next puts it back)
+  const undone = playedHist[histPos];
+  if (autoOn && plNew.uids[plNew.uids.length - 1] === undone) { plNew.uids.pop(); plSaveState(); renderPlaylistViews(); }
   histPos--;
   playFromHistory(playedHist[histPos]);
 }
@@ -1721,7 +1785,7 @@ function radioNext() {
   // Forward again after an Undo
   if (histPos < playedHist.length - 1) { histPos++; return playFromHistory(playedHist[histPos]); }
   if (!radioOn || !cloud) return;
-  const next = cloud.relativeOf(lastPlayed ?? cloudPick?.uid ?? null, new Set(radioRecent));
+  const next = cloud.relativeOf(lastPlayed ?? cloudPick?.uid ?? null, new Set(autoOn ? [...radioRecent, ...plNew.uids] : radioRecent));
   if (!next) return;
   cloud.select(next.id); // with Autoplay ticked, that starts it
   if (playingId !== next.id) { playingId = null; playUid(next.id); }
@@ -1736,12 +1800,14 @@ function toggleRadio() {
 }
 audio.addEventListener('ended', () => { if (radioOn) radioNext(); });
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-radio],[data-radionext],[data-radioback],[data-cloudpick],[data-play],[data-dig],[data-want],[data-unwant],[data-alt],[data-crumb],[data-key],[data-match],[data-deezer],[data-clearcur],[data-near]');
+  const el = e.target.closest('[data-auto],[data-autoclear],[data-radio],[data-radionext],[data-radioback],[data-cloudpick],[data-play],[data-dig],[data-want],[data-unwant],[data-alt],[data-crumb],[data-key],[data-match],[data-deezer],[data-clearcur],[data-near]');
   if (!el) return;
   const d = el.dataset;
   if (d.play) return playUid(d.play);
   if (d.cloudpick) return cloud?.select(d.cloudpick);
   if (d.radio !== undefined) return toggleRadio();
+  if (d.auto !== undefined) return toggleAuto();
+  if (d.autoclear !== undefined) return clearAuto();
   if (d.radionext !== undefined) return radioNext();
   if (d.radioback !== undefined) return radioBack();
   if (d.dig) return showRelated(tracks.get(d.dig));

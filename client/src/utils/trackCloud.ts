@@ -79,16 +79,17 @@ export function placeOf(t: CloudTrack): THREE.Vector3 | null {
 function label(text: string, colour: string, height = 0.7, onTop = false): THREE.Sprite {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
-  const font = 'bold 44px Arimo, Helvetica, Arial, sans-serif';
+  // Drawn at twice the size, so labels stay sharp close up
+  const font = 'bold 88px Arimo, Helvetica, Arial, sans-serif';
   ctx.font = font;
-  canvas.width = Math.ceil(ctx.measureText(text).width) + 16;
-  canvas.height = 60;
+  canvas.width = Math.ceil(ctx.measureText(text).width) + 32;
+  canvas.height = 120;
   ctx.font = font;
   ctx.fillStyle = colour;
   ctx.textBaseline = 'middle';
   ctx.shadowColor = 'rgba(0,0,0,0.9)';
-  ctx.shadowBlur = 8;
-  ctx.fillText(text, 8, 31);
+  ctx.shadowBlur = 16;
+  ctx.fillText(text, 16, 62);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, depthTest: !onTop }));
@@ -99,16 +100,19 @@ function label(text: string, colour: string, height = 0.7, onTop = false): THREE
 
 function ringSprite(): THREE.Sprite {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
+  // Drawn large, so it stays sharp close up
+  canvas.width = canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 9;
+  ctx.lineWidth = 36;
   ctx.shadowColor = '#22d3ee';
-  ctx.shadowBlur = 16;
+  ctx.shadowBlur = 64;
   ctx.beginPath();
-  ctx.arc(64, 64, 44, 0, Math.PI * 2);
+  ctx.arc(256, 256, 176, 0, Math.PI * 2);
   ctx.stroke();
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false, depthTest: false }));
+  const map = new THREE.CanvasTexture(canvas);
+  map.anisotropy = 4;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, depthTest: false }));
   sprite.renderOrder = 10;
   return sprite;
 }
@@ -120,20 +124,26 @@ attribute vec3 tint;
 uniform float scale;
 varying vec3 vTint;
 varying float vAlpha;
+varying float vPx;
 void main() {
   vTint = tint;
   vAlpha = alpha;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = size * scale / -mv.z;
+  vPx = gl_PointSize;
   gl_Position = projectionMatrix * mv;
 }`;
 const FRAGMENT = `
 varying vec3 vTint;
 varying float vAlpha;
+varying float vPx;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
-  float edge = smoothstep(0.5, 0.36, d);
+  // The soft edge is about 1.5 screen pixels whatever the dot's size, so dots stay crisp when you zoom right in
+  // (small far-off dots keep the old softer edge)
+  float soft = max(1.5 / max(vPx, 1.0), 0.0);
+  float edge = smoothstep(0.5, 0.5 - min(soft, 0.14), d);
   float core = smoothstep(0.3, 0.0, d);
   gl_FragColor = vec4(vTint + core * 0.35, edge * vAlpha);
 }`;
