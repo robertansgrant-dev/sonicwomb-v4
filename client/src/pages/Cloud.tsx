@@ -247,7 +247,7 @@ export default function Cloud({ currentMix }: Props) {
                       <li key={m.track.id}>
                         <button type="button" onClick={() => cloud.current?.select(m.track.id)} className="w-full text-left py-1 px-1.5 rounded hover:bg-white/10 flex gap-2">
                           <span className={m.tone === 'easy' ? 'text-cyan-300' : 'text-amber-300'}>{m.track.camelot}</span>
-                          <span className="min-w-0 flex-1 truncate"><span className="text-white">{m.track.title}</span> <span className="text-gray-400">{m.track.artist}</span></span>
+                          <span className="min-w-0 flex-1 truncate"><span className="text-white">{m.track.artist}</span>{m.track.artist && <span className="text-gray-500"> - </span>}<span className="text-gray-300">{m.track.title}</span></span>
                           <span className="text-gray-500 tabular-nums">{m.tempo.toFixed(1)}%</span>
                         </button>
                       </li>
@@ -264,7 +264,7 @@ export default function Cloud({ currentMix }: Props) {
                       <svg viewBox="0 0 100 100" className="h-2.5 w-2.5" fill="currentColor" aria-hidden="true"><rect x="18" y="18" width="64" height="64" rx="8" /></svg>
                     </button>
                     <button type="button" onClick={() => cloud.current?.select(playingTrack.id)} className="min-w-0 flex-1 text-left truncate hover:text-cyan-300" title="Show it in the cloud">
-                      <span className="text-cyan-400">Playing:</span> <span className="text-white">{playingTrack.title}</span> <span className="text-gray-400">{playingTrack.artist}</span>
+                      <span className="text-cyan-400">Playing:</span> <span className="text-white">{playingTrack.artist}</span>{playingTrack.artist && <span className="text-gray-500"> - </span>}<span className="text-gray-300">{playingTrack.title}</span>
                     </button>
                   </div>
                   <PreviewSeek audio={audio} className="mt-1" />

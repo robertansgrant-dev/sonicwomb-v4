@@ -26,18 +26,35 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-PORT = 8765
+PORT = int(os.environ.get("RT_PORT", 8765))  # RT_PORT / RT_PROFILE: for running a test copy beside the real one
 HERE = Path(__file__).resolve().parent
 CACHE_FILE = HERE / "cache.json"  # analysis results, so each track is only analysed once
 DEEZER = "https://api.deezer.com"
 RATE = 22050  # samples per second the previews are decoded at
 
+
+def stop_with_message(message: str) -> None:
+    """Shows a problem and quits; in a message box, since the shortcut runs without a console window."""
+    if sys.stdout is None or not sys.stdout.isatty():
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, message, "Relative Tracks", 0x10)
+        except Exception:
+            pass
+    else:
+        print(message, file=sys.stderr)
+        input("Press Enter to close...")
+    sys.exit(1)
+
+
+# Under pythonw there's no console: anything printed goes to a log file next to this script
+if sys.stdout is None:
+    sys.stdout = sys.stderr = open(Path(__file__).resolve().parent / "relative-tracks.log", "a", encoding="utf-8", buffering=1)
+
 try:
     import numpy as np
 except ImportError:
-    print("numpy is missing. Install it with:   pip install numpy", file=sys.stderr)
-    input("Press Enter to close...")
-    sys.exit(1)
+    stop_with_message("numpy is missing. Install it with:   pip install numpy")
 
 
 # ---------------------------------------------------------------- Deezer
@@ -561,6 +578,8 @@ class Handler(BaseHTTPRequestHandler):
             return scan_status()
         if path == "/api/collection/status":
             return scan_status()
+        if path == "/api/window":
+            return window_action((body or {}).get("action", ""))
         if path == "/api/mix":
             lines = [l.strip() for l in (body or {}).get("lines", []) if l.strip()][:40]
             return mix_suggestions(lines)
@@ -641,13 +660,85 @@ def add_winget_ffmpeg_to_path() -> None:
         return
 
 
+# ---------------------------------------------------------------- The app window
+
+def app_window_handle():
+    """The browser window showing this page: a Chrome-style window titled Relative Tracks (the one in front
+    if there are several, since a button in it was just clicked)."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        if user32.IsWindowVisible(hwnd):
+            title = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(hwnd, title, 256)
+            cls = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(hwnd, cls, 64)
+            if title.value == "Relative Tracks" and cls.value.startswith("Chrome_WidgetWin"):
+                found.append(hwnd)
+        return True
+
+    user32.EnumWindows(each, 0)
+    front = user32.GetForegroundWindow()
+    return front if front in found else (found[0] if found else None)
+
+
+def window_action(action: str):
+    """Minimise, close, or switch full screen on and off, for the page's own window buttons
+    (a page can't do these itself)."""
+    import ctypes
+    user32 = ctypes.windll.user32
+    hwnd = app_window_handle()
+    if not hwnd:
+        raise ValueError("The Relative Tracks window wasn't found")
+    if action == "minimise":
+        user32.ShowWindow(hwnd, 6)  # SW_MINIMIZE
+    elif action == "close":
+        user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE: closing the window stops the app
+    elif action == "fullscreen":
+        # The browser's own full screen (F11): press F11 in that window
+        user32.SetForegroundWindow(hwnd)
+        user32.keybd_event(0x7A, 0, 0, 0)
+        user32.keybd_event(0x7A, 0, 2, 0)
+    else:
+        raise ValueError(f"Unknown window action: {action}")
+    return {"ok": True}
+
+
+def find_browser() -> str | None:
+    """Brave, Chrome or Edge: they can open a page as its own app window."""
+    roots = [os.environ.get(v, "") for v in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")]
+    for rel in (r"BraveSoftware\Brave-Browser\Application\brave.exe", r"Google\Chrome\Application\chrome.exe",
+                r"Microsoft\Edge\Application\msedge.exe"):
+        for root in roots:
+            if root and os.path.isfile(os.path.join(root, rel)):
+                return os.path.join(root, rel)
+    return None
+
+
+def open_app_window(address: str):
+    """Opens the page as an app window in full screen (like F11), with no tabs, address bar or title bar; the page
+    draws its own minimise / full screen / close buttons. Leaving full screen gives a maximised window. Returns the browser process, or None if it fell back to a normal tab.
+    It gets a profile of its own, so its process ends exactly when this window is closed."""
+    browser = find_browser()
+    if not browser:
+        webbrowser.open(address)
+        return None
+    profile = Path(os.environ.get("LOCALAPPDATA", str(HERE))) / "RelativeTracks" / os.environ.get("RT_PROFILE", "browser")
+    return subprocess.Popen([
+        browser, f"--app={address}", "--start-maximized", "--start-fullscreen", f"--user-data-dir={profile}",
+        "--no-first-run", "--no-default-browser-check", "--disable-features=Translate",
+    ])
+
+
 def main() -> None:
     if not shutil.which("ffmpeg"):
         add_winget_ffmpeg_to_path()
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
-        print("ffmpeg was not found. Install it with:   winget install ffmpeg", file=sys.stderr)
-        input("Press Enter to close...")
-        sys.exit(1)
+        stop_with_message("ffmpeg was not found. Install it with:   winget install ffmpeg")
     address = f"http://localhost:{PORT}/"
     # The standard queue holds 5 waiting connections, and Windows refuses the rest outright ("Failed to fetch"
     # on the page) while analysis keeps the server busy
@@ -655,17 +746,36 @@ def main() -> None:
     try:
         server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError:
-        # Already running (e.g. the shortcut was double-clicked twice): just open the page
-        webbrowser.open(address)
+        # Already running (e.g. the shortcut was double-clicked twice): just open another window on it
+        open_app_window(address)
         return
     print(f"Relative Tracks is running at {address}")
-    print("Keep this window open while you use it; close it to stop.")
-    if "--no-browser" not in sys.argv:
-        webbrowser.open(address)
+    if "--no-browser" in sys.argv:
+        print("Press Ctrl+C to stop.")
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        return
+    # Serve in the background; closing the app window stops everything
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    window = open_app_window(address)
     try:
-        server.serve_forever()
+        if window:
+            window.wait()
+        else:  # a normal browser tab: there's no window to wait for, so run until stopped
+            print("Keep this window open while you use it; close it to stop.")
+            threading.Event().wait()
     except KeyboardInterrupt:
         pass
+    # A scan still running: let the tracks in progress finish and save (up to half a minute)
+    if scan.get("running"):
+        scan["stop"] = True
+        for _ in range(60):
+            if not scan.get("running"):
+                break
+            time.sleep(0.5)
+    server.shutdown()
 
 
 if __name__ == "__main__":

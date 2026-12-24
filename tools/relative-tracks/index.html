@@ -12,6 +12,15 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, Segoe UI, sans-serif; }
+  /* Window buttons, drawn like Chrome's (the window has no title bar in full screen) */
+  #winbar { position: fixed; top: 0; right: 0; display: flex; z-index: 50; opacity: .55; transition: opacity .2s; }
+  #winbar:hover { opacity: 1; }
+  #winbar button { width: 46px; height: 32px; border: 0; border-radius: 0; background: transparent; color: var(--text);
+                   display: flex; align-items: center; justify-content: center; padding: 0; cursor: default; }
+  #winbar button:hover { background: rgba(255,255,255,.1); }
+  #winbar button.x:hover { background: #e81123; color: #fff; }
+  #winbar svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1; fill: none; shape-rendering: crispEdges; }
+  #winbar.windowed .full-only { display: none; }
   header { padding: 18px 16px 4px; max-width: 1200px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: end; gap: 8px 20px; }
   h1 { margin: 0; font-size: 26px; letter-spacing: 1px;
        background: linear-gradient(90deg, var(--cyan), var(--magenta)); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -120,6 +129,11 @@
 </style>
 </head>
 <body>
+<div id="winbar" role="toolbar" aria-label="Window">
+  <button class="full-only" data-win="minimise" title="Minimise" aria-label="Minimise"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></button>
+  <button data-win="fullscreen" id="winFull" title="Exit full screen (F11)" aria-label="Exit full screen"></button>
+  <button class="x full-only" data-win="close" title="Close" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
+</div>
 <header>
   <h1>Relative Tracks</h1>
   <div class="sub">Tracks that go with yours: BPM, key (Camelot), energy and chords</div>
@@ -169,6 +183,7 @@
     <div class="toolbar">
       <input type="text" id="cloudFind" list="cloudList" placeholder="Find a track in the cloud" aria-label="Find a track" style="flex:1;min-width:220px">
       <datalist id="cloudList"></datalist>
+      <label>Genre <select id="cloudGenre"><option value="">All genres</option></select></label>
       <button id="cloudWhole">Whole cloud</button>
       <label title="Play a track as soon as you click it"><input type="checkbox" id="cloudAuto"> Autoplay</label>
       <span id="cloudCount"></span>
@@ -191,12 +206,14 @@
     <div id="current"></div>
     <div class="toolbar">
       <input type="text" id="filter" placeholder="Filter by artist, title, album, genre, key (8A) or BPM" aria-label="Filter" style="flex:1;min-width:220px">
+      <label>Genre <select id="collGenre"><option value="">All genres</option></select></label>
       <label>Sort <select id="collSort">
         <option value="artist">Artist</option>
         <option value="title">Title</option>
         <option value="bpm">BPM</option>
         <option value="camelot">Key (Camelot)</option>
         <option value="energy">Energy</option>
+        <option value="genre">Genre</option>
       </select></label>
       <label><input type="checkbox" id="hideMixes" checked> Hide whole mixes</label>
     </div>
@@ -449,9 +466,36 @@ function renderDiscover() {
 }
 
 // ---- Collection tab
+// ---- Genres (from the files' tags; about a quarter of tracks have none)
+const genreOf = t => (t.genre || '').trim();
+function genreMatches(t, wanted) {
+  if (!wanted) return true;
+  return wanted === '(none)' ? !genreOf(t) : genreOf(t).toLowerCase() === wanted.toLowerCase();
+}
+// Both drop-downs list every genre with its count, most common first; the choice is kept when the list refreshes
+function fillGenres() {
+  const counts = new Map();
+  for (const t of coll) {
+    if (t.is_mix) continue;
+    const g = genreOf(t);
+    const k = g.toLowerCase();
+    const c = counts.get(k) || { name: g || '(none)', n: 0 };
+    c.n++;
+    counts.set(k, c);
+  }
+  const all = [...counts.entries()].sort((a, b) => (a[0] === '' ? 1 : b[0] === '' ? -1 : b[1].n - a[1].n || a[1].name.localeCompare(b[1].name)));
+  const html = `<option value="">All genres</option>` + all.map(([k, c]) => `<option value="${esc(k ? c.name : '(none)')}">${esc(c.name)} (${c.n})</option>`).join('');
+  for (const id of ['collGenre', 'cloudGenre']) {
+    const sel = $(id), keep = sel.value;
+    sel.innerHTML = html;
+    sel.value = keep;
+    if (sel.value !== keep) sel.value = '';
+  }
+}
+
 function collFiltered() {
   const words = $('filter').value.toLowerCase().split(/\s+/).filter(Boolean);
-  let list = coll.filter(t => !($('hideMixes').checked && t.is_mix));
+  let list = coll.filter(t => !($('hideMixes').checked && t.is_mix) && genreMatches(t, $('collGenre').value));
   if (words.length) list = list.filter(t => {
     const hay = `${t.artist} ${t.title} ${t.album} ${t.genre} ${t.camelot || ''} ${t.key || ''} ${t.bpm ? Math.round(t.bpm) : ''} e${t.energy || ''}`.toLowerCase();
     return words.every(w => hay.includes(w));
@@ -465,6 +509,7 @@ function collFiltered() {
     bpm: (a, b) => num(a.bpm) - num(b.bpm),
     camelot: (a, b) => cam(a.camelot) - cam(b.camelot) || num(a.bpm) - num(b.bpm),
     energy: (a, b) => num(a.energy) - num(b.energy) || num(a.bpm) - num(b.bpm),
+    genre: (a, b) => (genreOf(a) || '~').localeCompare(genreOf(b) || '~') || (a.artist || '~').localeCompare(b.artist || '~'),
   }[by];
   return list.sort(cmp);
 }
@@ -474,7 +519,7 @@ function row(t) {
   const bpm = r.bpm ? `${r.bpm}${r.bpm_sure ? '' : '?'}` : r.is_mix ? 'mix' : r.failed ? '✕' : '';
   return `<div class="row${playingId === t.uid ? ' playing' : ''}${currentId === t.uid ? ' current' : ''}" data-card="${t.uid}">
     ${playButton(t)}
-    <div class="name"><div class="title" title="${esc(t.file)}">${esc(t.title)}</div><div class="artist">${esc(t.artist)}</div></div>
+    <div class="name"><div class="title" title="${esc(t.file)}">${esc(t.title)}</div><div class="artist">${esc(t.artist)}${genreOf(t) ? ` <span style="opacity:.65">· ${esc(genreOf(t))}</span>` : ''}</div></div>
     <div class="num wide">${bpm} BPM</div><div class="wide">${key}</div><div class="wide">${energyBadge(r.energy)}</div>
     <div class="num wide">${clock(t.duration)}</div>
     <div class="meta num">${bpm} · ${key} ${energyBadge(r.energy)}</div>
@@ -581,9 +626,26 @@ async function find() {
 $('go').onclick = find;
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); find(); } });
 $('q').addEventListener('input', () => { const q = $('q'); q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight + 2, 300) + 'px'; });
-['compare', 'sort', 'easyOnly', 'energyNear', 'collSort', 'hideMixes'].forEach(id => $(id).addEventListener('change', () => { shown = 150; renderAll(); }));
+['compare', 'sort', 'easyOnly', 'energyNear', 'collSort', 'collGenre', 'hideMixes'].forEach(id => $(id).addEventListener('change', () => { shown = 150; renderAll(); }));
 $('filter').addEventListener('input', () => { shown = 150; renderAll(); });
 $('more').onclick = () => { shown += 300; renderAll(); };
+
+// ---- Window buttons: in full screen the window has no title bar, so minimise / full screen / close are drawn
+// here and done by the app (a page can't minimise or close its own window). Out of full screen, the window's
+// own buttons are back and only the full screen one stays.
+const ICON_RESTORE = '<svg viewBox="0 0 10 10"><path d="M2.5 0.5h7v7M0.5 2.5h7v7h-7z"/></svg>';
+const ICON_FULL = '<svg viewBox="0 0 10 10"><path d="M0.5 3.5v-3h3M6.5 0.5h3v3M9.5 6.5v3h-3M3.5 9.5h-3v-3"/></svg>';
+function updateWinbar() {
+  const full = Math.abs(window.innerHeight - screen.height) < 3 && Math.abs(window.innerWidth - screen.width) < 3;
+  $('winbar').classList.toggle('windowed', !full);
+  $('winFull').innerHTML = full ? ICON_RESTORE : ICON_FULL;
+  $('winFull').title = full ? 'Exit full screen (F11)' : 'Full screen (F11)';
+  $('winFull').setAttribute('aria-label', $('winFull').title);
+}
+window.addEventListener('resize', updateWinbar);
+updateWinbar();
+document.querySelectorAll('[data-win]').forEach(b => b.onclick = () =>
+  api('/api/window', { action: b.dataset.win }).catch(e => status(e.message, true)));
 
 // ---- Tabs
 function showTab(name) {
@@ -607,10 +669,11 @@ function startCloud() {
     },
     onDouble: t => { if (playingId !== t.id) playUid(t.id); },
   });
-  // Redraw only when the collection has changed
-  if (cloudShown === coll.length) return;
-  cloudShown = coll.length;
-  const list = coll.filter(t => !t.is_mix && !analysis[t.uid]?.failed).map(t => ({
+  // Redraw only when the collection or the genre has changed
+  const genre = $('cloudGenre').value;
+  if (cloudShown === `${coll.length}|${genre}`) return;
+  cloudShown = `${coll.length}|${genre}`;
+  const list = coll.filter(t => !t.is_mix && !analysis[t.uid]?.failed && genreMatches(t, genre)).map(t => ({
     id: t.uid, artist: t.artist, title: t.title, bpm: t.bpm, bpmAlt: t.bpm_alt, camelot: t.camelot, key: t.key, energy: t.energy,
   }));
   cloud.setTracks(list);
@@ -625,7 +688,7 @@ function nowPlaying() {
     <div style="display:flex;gap:8px;align-items:center;font-size:13px">
       <button data-play="${t.uid}" aria-label="Stop" style="padding:2px 8px">■</button>
       <button data-cloudpick="${t.uid}" title="Show it in the cloud" style="border:0;background:none;padding:0;text-align:left;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-        <span style="color:var(--cyan)">Playing:</span> ${esc(t.title)} <span style="color:var(--dim)">${esc(t.artist)}</span></button>
+        <span style="color:var(--cyan)">Playing:</span> ${t.artist ? `${esc(t.artist)} <span style="color:var(--dim)">-</span> ` : ''}${esc(t.title)}</button>
     </div>${seekBar(t)}</div>`;
 }
 function renderCloudSide() {
@@ -646,7 +709,7 @@ function renderCloudSide() {
       ${playButton(t)}
       <div style="min-width:0">
         <div style="font-weight:700">${esc(t.title)}</div>
-        <div style="color:var(--dim)">${esc(t.artist)}</div>
+        <div style="color:var(--dim)">${esc(t.artist)}${genreOf(t) ? ` · ${esc(genreOf(t))}` : ''}</div>
         <div style="font-size:13px;margin-top:2px">${t.bpm ? `${t.bpm} BPM · ` : ''}<b>${esc(t.camelot || '?')}</b> ${esc(t.key || '')}
           ${t.energy ? ` · <span style="background:${colour};color:#000;font-weight:700;font-size:11px;padding:0 5px;border-radius:4px">E${t.energy}</span>` : ''}</div>
       </div>
@@ -658,10 +721,11 @@ function renderCloudSide() {
     <h3>Mixes easily with ${easy.length}${nudge.length ? ` · nudge ${nudge.length}` : ''}</h3>
     <ul>${[...easy, ...nudge].map(m => `<li><button data-cloudpick="${m.track.id}">
       <span class="k" style="color:${m.tone === 'easy' ? 'var(--cyan)' : 'var(--amber)'}">${esc(m.track.camelot)}</span>
-      <span class="n">${esc(m.track.title)} <span style="color:var(--dim)">${esc(m.track.artist)}</span></span>
+      <span class="n">${m.track.artist ? `${esc(m.track.artist)} <span style="color:var(--dim)">-</span> ` : ''}<span style="color:#c8c8d8">${esc(m.track.title)}</span></span>
       <span style="color:var(--dim)">${m.tempo.toFixed(1)}%</span></button></li>`).join('') || '<li style="color:var(--dim)">Nothing in your collection mixes easily with it.</li>'}</ul>${nowPlaying()}`;
 }
 $('cloudWhole').onclick = () => { cloud?.select(null); cloud?.overview(); };
+$('cloudGenre').onchange = () => startCloud();
 $('cloudAuto').checked = store('rt-cloud-autoplay', false);
 $('cloudAuto').onchange = () => save('rt-cloud-autoplay', $('cloudAuto').checked);
 $('cloudFind').addEventListener('change', () => {
@@ -678,6 +742,7 @@ async function loadCollection() {
     const data = await api('/api/collection');
     if (document.activeElement !== $('folder')) $('folder').value = data.folder;
     addCollection(data.tracks);
+    fillGenres();
     showScan(data.scan);
     renderAll();
     if (!$('tab-cloud').hidden) startCloud();
