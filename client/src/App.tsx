@@ -1,4 +1,4 @@
-import { useState, useCallback, useLayoutEffect, useRef, useEffect } from 'react';
+import { useState, useCallback, useLayoutEffect, useRef, useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, NavLink, useLocation } from 'react-router-dom';
 import FractalBackground from './components/FractalBackground';
 import MediaPlayer from './components/MediaPlayer';
@@ -7,6 +7,8 @@ import Library from './pages/Library';
 import Landing from './pages/Landing';
 import Admin from './pages/Admin';
 import Explore from './pages/Explore';
+// The 3D library is big, so the Cloud page loads only when it's opened
+const Cloud = lazy(() => import('./pages/Cloud'));
 import { incrementPlayCount, isLoggedIn, AUTH_EVENT } from './utils/api';
 import type { Mix } from './types';
 import { KINDS, KIND_ORDER } from './types';
@@ -63,6 +65,7 @@ function Nav() {
       end: true,
     })),
     { to: '/explore', label: 'Explore', active: (isActive: boolean) => isActive, end: false },
+    { to: '/cloud', label: 'Cloud', active: (isActive: boolean) => isActive, end: false },
     { to: '/Just_Fractals', label: 'Fractals', active: (isActive: boolean) => isActive, end: false },
     // Only on devices where Robbie is logged in; anyone else gets to /admin by typing it
     ...(loggedIn ? [{ to: '/admin', label: 'Admin', active: (isActive: boolean) => isActive, end: false, red: true }] : []),
@@ -201,6 +204,7 @@ export default function App() {
           <Route key={`${k}-item`} path={`/${KINDS[k].segment}/:mixId`} element={<Library kind={k} currentMix={currentMix} isPlayerPlaying={isPlayerPlaying} onPlay={handlePlay} />} />,
         ])}
         <Route path="/explore" element={<Explore currentMix={currentMix} />} />
+        <Route path="/cloud" element={<Suspense fallback={null}><Cloud currentMix={currentMix} /></Suspense>} />
         <Route path="/Just_Fractals" element={<Home currentMix={currentMix} onPlay={handlePlay} />} />
         <Route path="/admin" element={<Admin sitePlaying={currentMix} />} />
       </Routes>

@@ -72,3 +72,19 @@ Open the file, copy everything, then in Admin → edit the mix → **Paste from 
 Shazam can name the wrong version or remix, or briefly pick up something else during a blend. A track that appears for only one sample (30 seconds) deserves a second look. Fix anything wrong in the tracklist editor before saving.
 
 The `*_tracklist.txt` files are in `.gitignore`.
+
+---
+
+# tools/rekordbox_tracklist.py: tracklists from rekordbox History
+
+For mixes played in rekordbox this is exact, unlike Shazam's guesses. rekordbox keeps a History of every
+track played in a session; this lists your sessions (newest first, with the first and last track),
+you type a number, and the tracklist is saved to Downloads and copied to the clipboard as
+`01. Artist - Title` lines for **Paste from Mixcloud** in Admin.
+
+- Setup: `pip install pyrekordbox`, then `powershell -ExecutionPolicy Bypass -File tools\make-rekordbox-shortcut.ps1`
+  for the **Rekordbox tracklist** desktop shortcut.
+- Your library is never changed: `%APPDATA%\Pioneer\rekordbox\master.db` is copied to a temporary folder,
+  read there and deleted, so it's safe while rekordbox is open.
+- Titles with the artist repeated ("Steffi - Steffi - Arms") are cleaned to "Steffi - Arms".
+- Tracks played from outside rekordbox (another deck, a CD) aren't in its History.

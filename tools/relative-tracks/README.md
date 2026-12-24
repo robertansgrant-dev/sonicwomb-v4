@@ -50,3 +50,12 @@ The **My collection** tab analyses your own music folder (set to `Z:\__DJ Librar
 Deezer's free public API: the track's **artist radio** plus the **top tracks of related artists**. (Shazam's related-tracks list would have been nicer, but it now needs Apple's authorisation.) Deezer allows about 50 requests per 5 seconds; the app paces itself and waits if it gets close.
 
 Analysis results are saved in `cache.json` next to the script, so each track is only analysed once (delete the file to start again).
+
+## Cloud tab (3D)
+
+Your analysed collection as a 3D cloud: key round the circle (Camelot order), BPM out from the centre, energy up
+(and colour). Drag to spin, scroll to zoom, right-drag to move, click a dot to select it (cyan lines to tracks that
+mix easily, amber to ones needing a tempo nudge), double-click to play. Whole mixes are left out.
+
+`cloud.js` is built from the website's code (`client/src/utils/trackCloud.ts`, the same cloud as sonicwomb.com/cloud):
+after changing that file, run `npm run build:cloud` in `client/`.

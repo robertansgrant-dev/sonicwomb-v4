@@ -41,6 +41,9 @@ MIN_GAP_BETWEEN_REQUESTS = 20.0  # seconds; measured Dec 2026, Shazam lets ~3 re
 MAX_GAP_BETWEEN_REQUESTS = 60.0  # slowest pace when Shazam keeps refusing
 SLOW_REQUEST = 5.0  # a request taking longer than this was refused and retried by shazamio
 RETRY_WAITS = [15, 30, 60]  # seconds to wait before each retry after an error
+# Longest one request may take (shazamio's own quiet retries included). Without a limit, a connection
+# Shazam dropped left the run waiting for ever (Dec 2026: stuck overnight at sample 136 of 202)
+SHAZAM_TIMEOUT = 120
 RECHECK_RUN = 2  # a match heard this many samples in a row or fewer, unlike its neighbours, is asked again
 RECHECK_OFFSETS = [-8, 8]  # seconds either side of a doubtful sample to ask Shazam again
 
@@ -98,22 +101,37 @@ def audio_length(path) -> float:
         fail(f"ffmpeg couldn't read '{path}'. Is it an audio file?\n{result.stderr.strip()}")
 
 
-def cut_clip(path, start: float, length: int, clip_file: str) -> None:
+def cut_clip(path, start: float, length: int, clip_file: str) -> bool:
+    """Cuts one clip; False if the audio couldn't be read (after a few tries: links and network drives hiccup)."""
     # Mono 16 kHz is all Shazam needs; -ss before -i seeks quickly
-    subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-ss", str(start), "-t", str(length),
-         "-i", str(path), "-ac", "1", "-ar", "16000", clip_file],
-        check=True,
-    )
+    command = ["ffmpeg", "-v", "error", "-y", "-ss", str(start), "-t", str(length),
+               "-i", str(path), "-ac", "1", "-ar", "16000", clip_file]
+    for wait in [5, 15, 30, None]:
+        try:
+            subprocess.run(command, check=True, timeout=180, capture_output=True)
+            return True
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+            if isinstance(e, subprocess.TimeoutExpired):
+                reason = "took too long"
+            else:
+                lines = (e.stderr or b"").decode("utf-8", "replace").strip().splitlines()
+                reason = lines[-1][:120] if lines else "ffmpeg error"
+            if wait is None:
+                log(f"    Couldn't read the audio at {clock(start)} ({reason}); counting this sample as no match")
+                return False
+            log(f"    Couldn't read the audio at {clock(start)} ({reason}); trying again in {wait}s")
+            time.sleep(wait)
 
 
 async def recognise(shazam, clip_file: str):
     """Returns (artist, title), or None when Shazam finds no match."""
     for attempt in range(len(RETRY_WAITS) + 1):
         try:
-            out = await shazam.recognize(clip_file)
+            out = await asyncio.wait_for(shazam.recognize(clip_file), SHAZAM_TIMEOUT)
             break
-        except Exception as e:  # network errors, rate limiting
+        except Exception as e:  # network errors, rate limiting, no answer in time
+            if isinstance(e, asyncio.TimeoutError):
+                e = Exception(f"no answer in {SHAZAM_TIMEOUT}s")
             if attempt == len(RETRY_WAITS):
                 log(f"    Shazam didn't answer ({short_error(e)}); counting this sample as no match")
                 return None
@@ -133,7 +151,8 @@ class Asker:
         self.last_request = 0.0
 
     async def ask(self, start: float):
-        cut_clip(self.path, start, self.clip, self.clip_file)
+        if not cut_clip(self.path, start, self.clip, self.clip_file):
+            return None
         wait = self.gap - (time.monotonic() - self.last_request)
         if wait > 0:
             await asyncio.sleep(wait)
@@ -224,6 +243,9 @@ async def identify(path, name: str, every: int, clip: int):
         global stopped_early
         stopped_early = True
         log("\nStopped early; writing the tracks found so far.")
+    except Exception as e:  # anything unexpected: keep what's been found rather than lose it all
+        stopped_early = True
+        log(f"\nSomething went wrong ({short_error(e)}); writing the tracks found so far.")
     finally:
         if os.path.exists(clip_file):
             os.remove(clip_file)

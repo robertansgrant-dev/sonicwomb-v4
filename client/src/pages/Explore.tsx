@@ -301,17 +301,31 @@ export default function Explore({ currentMix }: Props) {
     } catch (err) { setStatus({ text: (err as Error).message, error: true }); }
   };
 
+  // Deezer's preview links only work for 15 minutes, so ▶ always gets a fresh one (the server keeps it for
+  // 10 minutes), and tries once more if it fails. Only the latest click counts: an earlier one still
+  // loading mustn't stop or replace it.
+  const playClick = useRef(0);
   const play = async (t: ExploreTrack) => {
+    const click = ++playClick.current;
     if (playingId === t.id) { audio.pause(); setPlayingId(null); return; }
     setPlayingId(t.id);
-    try {
-      audio.src = analysis[t.id]?.preview || await previewUrl(t.id);
-      document.querySelectorAll('audio').forEach((el) => el.pause()); // the site player
-      await audio.play();
-    } catch {
-      setPlayingId(null);
-      setStatus({ text: "Couldn't play that preview.", error: true });
+    audio.pause();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const url = await previewUrl(t.id);
+        if (click !== playClick.current) return;
+        if (!url) throw new Error('no preview');
+        audio.src = url;
+        document.querySelectorAll('audio').forEach((el) => el.pause()); // the site player
+        await audio.play();
+        if (click === playClick.current) setStatus((s) => (s.text === "Couldn't play that preview." ? { text: '' } : s));
+        return;
+      } catch (e) {
+        if (click !== playClick.current || (e as Error).name === 'AbortError') return; // another ▶ took over
+      }
     }
+    setPlayingId(null);
+    setStatus({ text: "Couldn't play that preview.", error: true });
   };
   const toggleKey = (t: ExploreTrack) => {
     if (keyId === t.id) { stopDrone(); setKeyId(null); return; }

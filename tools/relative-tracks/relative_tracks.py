@@ -571,6 +571,8 @@ class Handler(BaseHTTPRequestHandler):
         params = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
         if url.path in ("/", "/index.html"):
             return self.send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if url.path == "/cloud.js":  # the 3D cloud, built from the website's code (npm run build:cloud in client/)
+            return self.send(200, (HERE / "cloud.js").read_bytes(), "text/javascript; charset=utf-8")
         if url.path == "/api/file":
             return self.send_file(collection_path(int(params.get("id", 0))))
         try:
@@ -647,6 +649,9 @@ def main() -> None:
         input("Press Enter to close...")
         sys.exit(1)
     address = f"http://localhost:{PORT}/"
+    # The standard queue holds 5 waiting connections, and Windows refuses the rest outright ("Failed to fetch"
+    # on the page) while analysis keeps the server busy
+    ThreadingHTTPServer.request_queue_size = 128
     try:
         server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError:
