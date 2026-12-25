@@ -23,9 +23,53 @@ export interface CloudTrack {
   key?: string | null;
   energy: number | null;
   big?: boolean; // drawn larger (e.g. the tracks in a mix, among suggestions)
+  genre?: string | null; // for 'Colour by genre'
+  rating?: number | null; // 0–5 stars, for 'Size by stars'
+  added?: number | null; // when it came into the collection (any time unit), for 'New tracks glow'
+  played?: boolean; // already listened to, for 'Played as rings'
+  source?: 'mine' | 'deezer' | 'want' | 'loved' | 'mix'; // for 'Shape by source'
 }
 
-export interface CloudMatch { track: CloudTrack; tone: 'easy' | 'nudge'; tempo: number; used?: boolean } // used: already on the trail
+/** The extra ways of drawing the cloud, each a tick box under 'Show ▾' (remembered). */
+export interface CloudLooks {
+  genreColour: boolean; starSize: boolean; newGlow: boolean; playedRings: boolean; sourceShape: boolean; bpmPulse: boolean;
+  flat: boolean; map: boolean; drift: boolean; history: boolean; creativeKeys: boolean; hideGrid: boolean;
+}
+const LOOKS_KEY = 'cloud-looks';
+const NO_LOOKS: CloudLooks = { genreColour: false, starSize: false, newGlow: false, playedRings: false, sourceShape: false, bpmPulse: false, flat: false, map: false, drift: false, history: false, creativeKeys: false, hideGrid: false };
+function loadLooks(): CloudLooks {
+  try { return { ...NO_LOOKS, ...JSON.parse(localStorage.getItem(LOOKS_KEY) || '{}') }; } catch { return { ...NO_LOOKS }; }
+}
+// Distinct colours for the most common genres (the rest grey)
+export const GENRE_COLOURS = ['#f472b6', '#22d3ee', '#facc15', '#4ade80', '#a78bfa', '#fb923c', '#f87171', '#2dd4bf', '#60a5fa', '#e879f9', '#a3e635', '#fcd34d'];
+const OTHER_GENRE = '#6b7280';
+// Key colours for the BPM × energy map: round the colour wheel by Camelot number, B a little lighter
+function keyColour(camelot: string | null, c: THREE.Color) {
+  const k = parts(camelot);
+  if (!k) return c.set('#6b7280');
+  return c.setHSL((k[0] - 1) / 12, 0.75, k[1] ? 0.68 : 0.55);
+}
+// The traditional key for a Camelot code: 1A = A♭ minor … 12B = E major
+const MINOR_KEYS = ['A♭m', 'E♭m', 'B♭m', 'Fm', 'Cm', 'Gm', 'Dm', 'Am', 'Em', 'Bm', 'F♯m', 'D♭m'];
+const MAJOR_KEYS = ['B', 'F♯', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E'];
+export function traditionalKey(n: number, major: boolean): string {
+  return (major ? MAJOR_KEYS : MINOR_KEYS)[(((n - 1) % 12) + 12) % 12];
+}
+const MAP_W = 13; // half the map's width (BPM 85 at -MAP_W, 175 at +MAP_W)
+// Where a track sits in the BPM × energy map: BPM across, energy up, a little depth by key so equal ones don't stack
+function mapPlace(t: CloudTrack): THREE.Vector3 | null {
+  const k = parts(t.camelot);
+  if (!k || !t.bpm) return null;
+  const x = -MAP_W + ((foldBpm(t.bpm) - BPM_LOW) / (BPM_HIGH - BPM_LOW)) * MAP_W * 2 + jitter(t.id, 2) * 0.2;
+  const y = ((t.energy ?? 5.5) - 5.5) * 1.35 + jitter(t.id, 3) * 0.4;
+  const z = ((k[0] - 1 + (k[1] ? 0.5 : 0)) / 12 - 0.5) * 5 + jitter(t.id, 1) * 0.15;
+  return new THREE.Vector3(x, y, z);
+}
+
+// tone: easy = in key + close tempo, nudge = in key + tempo nudge, creative = a bolder key change (Show ▾ ▸ Creative key changes)
+// move: for creative ones, what the key change is (e.g. '+2 energy boost'); used: already on the trail
+export interface CloudMatch { track: CloudTrack; tone: 'easy' | 'nudge' | 'creative'; tempo: number; used?: boolean; move?: string }
+export const CREATIVE_COLOUR = '#fb7185';
 
 export type CloudView = 'top' | 'side' | 'angle';
 
@@ -50,6 +94,26 @@ function keysFit(a: string | null, b: string | null): boolean {
   if (!x || !y) return false;
   if (x[1] === y[1]) { const d = Math.abs(x[0] - y[0]); return d === 0 || d === 1 || d === 11; }
   return x[0] === y[0];
+}
+/** Key changes beyond the neighbouring ones that DJs use on purpose (null when none fits):
+ * ±2 round the wheel (a whole tone up / down), +7 / -7 (a semitone up / down), the diagonal
+ * (8A → 9B, 8B → 7A), and the same root note swapping major and minor (8B C → 5A Cm, 5A → 8B). */
+export function creativeMove(a: string | null, b: string | null): string | null {
+  const x = parts(a), y = parts(b);
+  if (!x || !y || keysFit(a, b)) return null;
+  const step = (((y[0] - x[0]) % 12) + 12) % 12; // how far clockwise
+  if (x[1] === y[1]) {
+    if (step === 2) return '+2 energy boost';
+    if (step === 10) return '−2 calmer';
+    if (step === 7) return '+7 semitone up';
+    if (step === 5) return '−7 semitone down';
+    return null;
+  }
+  if (!x[1] && step === 1) return 'diagonal (minor → major)'; // e.g. 8A Am → 9B G
+  if (x[1] && step === 11) return 'diagonal (major → minor)'; // e.g. 8B C → 7A Dm
+  if (!x[1] && step === 3) return 'same root, minor → major'; // 5A Cm → 8B C
+  if (x[1] && step === 9) return 'same root, major → minor'; // 8B C → 5A Cm
+  return null;
 }
 // Smallest tempo gap in %, counting either reading of an unsure tempo and half / double time
 function tempoGap(a: CloudTrack, b: CloudTrack): number {
@@ -120,6 +184,10 @@ function clearGroup(group: THREE.Group) {
 const LABELS_KEY = 'cloud-labels';
 function loadLabels(): boolean {
   try { return localStorage.getItem(LABELS_KEY) === '1'; } catch { return false; }
+}
+const LINKED_KEY = 'cloud-only-linked';
+function loadLinked(): boolean {
+  try { return localStorage.getItem(LINKED_KEY) === '1'; } catch { return false; }
 }
 
 /** How hard the beat is hitting right now (0–1), from the bass of what `audio` is playing; the playing track's dot
@@ -246,15 +314,25 @@ const VERTEX = `
 attribute float size;
 attribute float alpha;
 attribute vec3 tint;
+attribute float shape; // 0 round, 1 diamond, 2 star
+attribute float ring;  // 1 = drawn hollow (played)
+attribute float bpm;   // for the pulse at each track's own tempo
 uniform float scale;
+uniform float time;
+uniform float pulse;
 varying vec3 vTint;
 varying float vAlpha;
 varying float vPx;
+varying float vShape;
+varying float vRing;
 void main() {
   vTint = tint;
   vAlpha = alpha;
+  vShape = shape;
+  vRing = ring;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_PointSize = size * scale / -mv.z;
+  float beat = bpm > 0.0 ? pow(1.0 - fract(time * bpm / 60.0), 6.0) : 0.0;
+  gl_PointSize = size * (1.0 + pulse * 0.45 * beat) * scale / -mv.z;
   vPx = gl_PointSize;
   gl_Position = projectionMatrix * mv;
 }`;
@@ -262,14 +340,29 @@ const FRAGMENT = `
 varying vec3 vTint;
 varying float vAlpha;
 varying float vPx;
+varying float vShape;
+varying float vRing;
 void main() {
-  float d = length(gl_PointCoord - 0.5);
+  vec2 q = gl_PointCoord - 0.5;
+  float d = length(q);
+  if (vShape > 1.5) {
+    // five-pointed star, a point at the top
+    float a = atan(q.x, -q.y);
+    d = d / (0.62 + 0.38 * cos(5.0 * a));
+  } else if (vShape > 0.5) {
+    d = abs(q.x) + abs(q.y); // diamond
+  }
   if (d > 0.5) discard;
   // The soft edge is about 1.5 screen pixels whatever the dot's size, so dots stay crisp when you zoom right in
   // (small far-off dots keep the old softer edge)
   float soft = max(1.5 / max(vPx, 1.0), 0.0);
   float edge = smoothstep(0.5, 0.5 - min(soft, 0.14), d);
   float core = smoothstep(0.3, 0.0, d);
+  if (vRing > 0.5) {
+    // hollow: only an outline
+    edge *= smoothstep(0.26, 0.26 + min(soft, 0.14), d);
+    core = 0.0;
+  }
   gl_FragColor = vec4(vTint + core * 0.35, edge * vAlpha);
 }`;
 
@@ -285,6 +378,20 @@ export class TrackCloud {
   private trailMat: LineMaterial | null = null;
   private names = new THREE.Group(); // name labels on the selected track and the ones it's connected to
   private showNames = loadLabels();
+  private onlyLinked = loadLinked(); // with a track selected, hide every dot it has no line to
+  private offDots = new Set<number>(); // indexes of dots hidden by onlyLinked: can't be hovered or clicked
+  private looks = loadLooks();
+  private looksBoxes: Partial<Record<keyof CloudLooks, HTMLLabelElement>> = {};
+  private legend!: HTMLDivElement;
+  private wheelGuides = new THREE.Group();
+  private mapGuides = new THREE.Group();
+  private home: THREE.Vector3[] = []; // where each dot sits before drifting
+  private driftTo: THREE.Vector3[] | null = null; // where drifting dots are heading
+  private driftEnd = 0; // when they should have got there: then the lines are redrawn
+  private playedIds = new Set<string | number>();
+  private history: { id: string | number; at: number }[] = []; // tracks played here, for the fading trail
+  private historyLine: THREE.LineSegments | null = null;
+  private historyDrawn = 0;
   private ring = auroraRing();
   private hoverRing = ringSprite('#f0abfc', '#e879f9'); // the track under the pointer, or under it in the page's list
   private hoverId: string | number | null = null;
@@ -315,6 +422,7 @@ export class TrackCloud {
   private fullButton: HTMLButtonElement | null = null;
   private spinButton!: HTMLButtonElement;
   hidden = 0; // tracks left out because their key or BPM isn't known
+  private closeMenu: () => void = () => {};
 
   constructor(private box: HTMLElement, opts: { onSelect?: (t: CloudTrack | null, matches: CloudMatch[], fresh: boolean) => void; onDouble?: (t: CloudTrack) => void; onHover?: (t: CloudTrack | null) => void } = {}) {
     this.onSelect = opts.onSelect;
@@ -359,6 +467,9 @@ export class TrackCloud {
     this.scene.add(this.trail);
     this.scene.add(this.names);
     this.addGuides();
+    this.addMapGuides();
+    this.scene.add(this.wheelGuides, this.mapGuides);
+    this.showGuides();
 
     const el = this.renderer.domElement;
     el.addEventListener('pointermove', this.onMove);
@@ -374,6 +485,7 @@ export class TrackCloud {
     this.resize = new ResizeObserver(() => this.fit());
     this.resize.observe(box);
     this.fit();
+    if (this.looks.map) this.faceMap();
     this.loop();
   }
 
@@ -383,10 +495,10 @@ export class TrackCloud {
     for (const bpm of [90, 120, 150]) {
       const r = R_IN + ((bpm - BPM_LOW) / (BPM_HIGH - BPM_LOW)) * (R_OUT - R_IN);
       const pts = Array.from({ length: 97 }, (_, i) => new THREE.Vector3(Math.sin((i / 96) * Math.PI * 2) * r, FLOOR, -Math.cos((i / 96) * Math.PI * 2) * r));
-      this.scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), guide));
+      this.wheelGuides.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), guide));
       const l = label(`${bpm} BPM`, '#67e8f9', 0.55);
       l.position.set(0, FLOOR + 0.35, -r);
-      this.scene.add(l);
+      this.wheelGuides.add(l);
     }
     const spokes: THREE.Vector3[] = [];
     for (let n = 1; n <= 12; n++) {
@@ -396,17 +508,48 @@ export class TrackCloud {
         const s = ((n - 1 + (b ? 0.25 : -0.25)) / 12) * Math.PI * 2;
         const l = label(`${n}${b ? 'B' : 'A'}`, b ? '#f0abfc' : '#a5f3fc', 0.75);
         l.position.set(Math.sin(s) * (R_OUT + 1.4), FLOOR, -Math.cos(s) * (R_OUT + 1.4));
-        this.scene.add(l);
+        this.wheelGuides.add(l);
+        // The traditional key just outside it, smaller (e.g. 8A Am, 8B C)
+        const k = label(traditionalKey(n, b), b ? '#f5d0fe' : '#cffafe', 0.68);
+        k.material.opacity = 0.8;
+        k.position.set(Math.sin(s) * (R_OUT + 2.7), FLOOR, -Math.cos(s) * (R_OUT + 2.7));
+        this.wheelGuides.add(k);
       }
     }
-    this.scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(spokes), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.07 })));
+    this.wheelGuides.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(spokes), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.07 })));
     const axis = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25 });
-    this.scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, FLOOR, 0), new THREE.Vector3(0, 7.2, 0)]), axis));
+    this.wheelGuides.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, FLOOR, 0), new THREE.Vector3(0, 7.2, 0)]), axis));
     for (const e of [1, 4, 7, 10]) {
       const l = label(`E${e}`, ENERGY_COLOURS[e], 0.6);
       l.position.set(0.6, (e - 5.5) * 1.35, 0);
-      this.scene.add(l);
+      this.wheelGuides.add(l);
     }
+  }
+
+  // BPM along the bottom and energy up the left, for the BPM × energy map
+  private addMapGuides() {
+    const g = this.mapGuides;
+    const line = (a: THREE.Vector3, b: THREE.Vector3, opacity: number) =>
+      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity })));
+    const yLow = (1 - 5.5) * 1.35 - 1, yHigh = (10 - 5.5) * 1.35 + 0.8;
+    for (const bpm of [90, 100, 110, 120, 130, 140, 150, 160, 170]) {
+      const x = -MAP_W + ((bpm - BPM_LOW) / (BPM_HIGH - BPM_LOW)) * MAP_W * 2;
+      line(new THREE.Vector3(x, yLow, 0), new THREE.Vector3(x, yHigh, 0), bpm % 30 === 0 ? 0.22 : 0.08);
+      const l = label(`${bpm}`, '#67e8f9', 0.6);
+      l.position.set(x, yLow - 0.6, 0);
+      g.add(l);
+    }
+    const t = label('BPM', '#67e8f9', 0.6);
+    t.position.set(MAP_W + 1.4, yLow - 0.6, 0);
+    g.add(t);
+    for (let e = 1; e <= 10; e++) {
+      const y = (e - 5.5) * 1.35;
+      line(new THREE.Vector3(-MAP_W, y, 0), new THREE.Vector3(MAP_W, y, 0), e % 3 === 1 ? 0.14 : 0.05);
+      const l = label(`E${e}`, ENERGY_COLOURS[e], 0.6);
+      l.position.set(-MAP_W - 1, y, 0);
+      g.add(l);
+    }
+    g.visible = false;
   }
 
   private addViewButtons() {
@@ -448,21 +591,85 @@ export class TrackCloud {
     // A slow spin, and the cloud on its own filling the screen
     this.spinButton = button('⟳ Spin', 'Spin slowly round (again to stop)', () => this.toggleSpin());
     // Names on the selected track and every track it's connected to
-    const tick = document.createElement('label');
-    tick.title = 'Show the names of the selected track and every track it is connected to';
-    Object.assign(tick.style, {
-      display: 'flex', alignItems: 'center', gap: '5px', padding: '4px 9px', borderRadius: '6px', cursor: 'pointer',
-      border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(0,0,0,0.6)', color: '#d1d5db', lineHeight: '1.2',
+    const tickBox = (text: string, title: string, on: boolean, change: (on: boolean) => void) => {
+      const tick = document.createElement('label');
+      tick.title = title;
+      Object.assign(tick.style, {
+        display: 'flex', alignItems: 'center', gap: '5px', padding: '4px 9px', borderRadius: '6px', cursor: 'pointer',
+        border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(0,0,0,0.6)', color: '#d1d5db', lineHeight: '1.2',
+      });
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = on;
+      box.style.margin = '0';
+      box.style.accentColor = '#22d3ee';
+      box.addEventListener('click', (e) => e.stopPropagation());
+      box.addEventListener('change', () => change(box.checked));
+      tick.append(box, document.createTextNode(text));
+      bar.appendChild(tick);
+    };
+    tickBox('Labels', 'Show the names of the selected track and every track it is connected to', this.showNames, (on) => this.setLabels(on));
+    // Everything off but the selected track and the tracks it has lines to
+    tickBox('Only linked', 'With a track selected, hide every track it is not linked to', this.onlyLinked, (on) => this.setOnlyLinked(on));
+    // Show ▾: more ways of drawing the cloud, each a tick box
+    const menu = document.createElement('div');
+    menu.style.position = 'relative';
+    const open = button('Show ▾', 'More ways of showing the tracks', () => { panel.style.display = panel.style.display === 'none' ? 'flex' : 'none'; });
+    menu.appendChild(open);
+    const panel = document.createElement('div');
+    Object.assign(panel.style, {
+      display: 'none', position: 'absolute', top: '28px', left: '0', flexDirection: 'column', gap: '2px', padding: '8px 10px', minWidth: '230px',
+      borderRadius: '8px', border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(4,6,16,0.92)', color: '#d1d5db', zIndex: '4',
     });
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.checked = this.showNames;
-    box.style.margin = '0';
-    box.style.accentColor = '#22d3ee';
-    box.addEventListener('click', (e) => e.stopPropagation());
-    box.addEventListener('change', () => this.setLabels(box.checked));
-    tick.append(box, document.createTextNode('Labels'));
-    bar.appendChild(tick);
+    panel.addEventListener('click', (e) => e.stopPropagation());
+    panel.addEventListener('pointerdown', (e) => e.stopPropagation());
+    const head = (text: string) => {
+      const h = document.createElement('div');
+      h.textContent = text;
+      Object.assign(h.style, { color: '#67e8f9', fontSize: '10px', letterSpacing: '0.08em', textTransform: 'uppercase', margin: '6px 0 2px' });
+      panel.appendChild(h);
+    };
+    const look = (key: keyof CloudLooks, text: string, title: string) => {
+      const row = document.createElement('label');
+      row.title = title;
+      Object.assign(row.style, { display: 'flex', gap: '6px', alignItems: 'center', cursor: 'pointer', padding: '2px 0', fontWeight: 'normal' });
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = this.looks[key];
+      box.style.margin = '0';
+      box.style.accentColor = '#22d3ee';
+      box.addEventListener('change', () => this.setLook(key, box.checked));
+      row.append(box, document.createTextNode(text));
+      panel.appendChild(row);
+      this.looksBoxes[key] = row;
+    };
+    head('Dots');
+    look('genreColour', 'Colour by genre', 'Each of the most common genres its own colour (the rest grey); the key is shown bottom left');
+    look('starSize', 'Size by stars', 'Higher-rated tracks drawn bigger, unrated ones small');
+    look('newGlow', 'New tracks glow', 'The most recently added tracks bright, older ones dimmer');
+    look('playedRings', 'Played as rings', 'Tracks you have already listened to drawn as hollow rings');
+    look('sourceShape', 'Shape by source', 'Round: your tracks · diamond: suggestions · star: want list / loved');
+    look('bpmPulse', 'Pulse at their BPM', 'Every dot throbs at its own tempo: dots pulsing together mix together');
+    head('Layout');
+    look('flat', 'Flat wheel', 'Everything on one level (energy shown by colour only): a classic key wheel seen from above');
+    look('map', 'BPM × energy map', 'BPM left to right, energy bottom to top, coloured by key: good for planning a set that builds');
+    look('hideGrid', 'Hide grid', 'Take away the rings, spokes, key names and energy scale, leaving just the tracks');
+    head('Mixing');
+    look('creativeKeys', 'Creative key changes', 'Also link tracks a bolder key change away (within 3% tempo): +2 energy boost, −2 calmer, ±7 semitone up/down, diagonal, same root major↔minor. Drawn in rose.');
+    head('Movement');
+    look('drift', 'Drift towards the playing track', 'Tracks that mix with the one playing move partway towards it (easy mixes most)');
+    look('history', 'Fading listening trail', 'A line through the tracks played here, fading as they get older');
+    menu.appendChild(panel);
+    bar.appendChild(menu);
+    // Clicking anywhere else closes the menu
+    document.addEventListener('pointerdown', this.closeMenu = () => { panel.style.display = 'none'; });
+    // Colour key for 'Colour by genre'
+    this.legend = document.createElement('div');
+    Object.assign(this.legend.style, {
+      position: 'absolute', right: '8px', top: '8px', display: 'none', flexDirection: 'column', gap: '2px', padding: '6px 9px', zIndex: '2',
+      borderRadius: '6px', background: 'rgba(0,0,0,0.6)', color: '#d1d5db', font: '11px Arimo, Helvetica, Arial, sans-serif', pointerEvents: 'none',
+    });
+    this.box.appendChild(this.legend);
     if (document.fullscreenEnabled) {
       this.fullButton = button('⛶', 'Full screen (Esc to come back)', () => this.toggleFullscreen());
       document.addEventListener('fullscreenchange', this.onFullscreen);
@@ -476,6 +683,15 @@ export class TrackCloud {
     const changed = id !== this.playingId;
     this.playingId = id;
     this.placePlaying();
+    if (changed && id != null) {
+      this.history.push({ id, at: performance.now() });
+      if (this.history.length > 200) this.history.shift();
+      const wasPlayed = this.playedIds.has(id);
+      this.playedIds.add(id);
+      if (this.looks.playedRings && !wasPlayed) this.paint();
+      this.drawHistory();
+    }
+    if (changed) this.startDrift();
     if (changed && this.controls.autoRotate) this.spinCentre();
   }
 
@@ -542,6 +758,13 @@ export class TrackCloud {
     if (this.selectedId != null) this.select(this.selectedId, false);
   }
 
+  /** With a track selected, show only it and the tracks it has lines to (remembered). */
+  setOnlyLinked(on: boolean) {
+    this.onlyLinked = on;
+    try { localStorage.setItem(LINKED_KEY, on ? '1' : '0'); } catch { /* not kept */ }
+    if (this.selectedId != null) this.select(this.selectedId, false);
+  }
+
   toggleFullscreen() {
     if (document.fullscreenElement === this.box) document.exitFullscreen().catch(() => {});
     else this.box.requestFullscreen().catch(() => {});
@@ -565,7 +788,7 @@ export class TrackCloud {
       b!.style.color = on ? '#22d3ee' : '#d1d5db';
       b!.style.borderColor = on ? 'rgba(34,211,238,0.6)' : 'rgba(255,255,255,0.18)';
     }
-    if (this.facingLabel) this.facingLabel.textContent = `${this.facing}A · ${this.facing}B`;
+    if (this.facingLabel) this.facingLabel.textContent = `${this.facing}A ${traditionalKey(this.facing, false)} · ${this.facing}B ${traditionalKey(this.facing, true)}`;
   }
 
   // Where the camera sits (round the target) to have segment n square on in front of it
@@ -619,37 +842,229 @@ export class TrackCloud {
     e.preventDefault();
   };
 
+  // Where a dot goes in the chosen layout
+  private placeFor(t: CloudTrack): THREE.Vector3 | null {
+    if (this.looks.map) return mapPlace(t);
+    const p = placeOf(t);
+    if (p && this.looks.flat) p.y = FLOOR + 0.6 + jitter(t.id, 3) * 0.15;
+    return p;
+  }
+
+  // Colours, sizes, shapes and rings from the tick boxes under Show ▾
+  private paint() {
+    if (!this.points) return;
+    const g = this.points.geometry;
+    const tint = g.getAttribute('tint') as THREE.BufferAttribute, size = g.getAttribute('size') as THREE.BufferAttribute;
+    const shape = g.getAttribute('shape') as THREE.BufferAttribute, ring = g.getAttribute('ring') as THREE.BufferAttribute;
+    const L = this.looks, n = this.shown.length, c = new THREE.Color();
+    // The most common genres among these tracks get their own colour
+    // "Psy Dub", "Psydub" and "psydub" are one genre (named as most of its tracks spell it)
+    const gk = (g: string | null | undefined) => (g || '').toLowerCase().replace(/[^a-z0-9&]+/g, '');
+    const genreRank = new Map<string, number>();
+    if (L.genreColour) {
+      const count = new Map<string, number>(), spell = new Map<string, Map<string, number>>();
+      for (const s of this.shown) {
+        const k = gk(s.t.genre);
+        if (!k) continue;
+        count.set(k, (count.get(k) || 0) + 1);
+        const sp = spell.get(k) || new Map<string, number>();
+        sp.set(s.t.genre!.trim(), (sp.get(s.t.genre!.trim()) || 0) + 1);
+        spell.set(k, sp);
+      }
+      const top = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, GENRE_COLOURS.length);
+      top.forEach(([k], i) => genreRank.set(k, i));
+      const nameOf = (k: string) => [...spell.get(k)!.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      this.legend.innerHTML = top.map(([k]) => nameOf(k)).map((k, i) => `<div style="display:flex;gap:6px;align-items:center"><span style="width:9px;height:9px;border-radius:50%;background:${GENRE_COLOURS[i]}"></span>${k.replace(/[<&]/g, '')}</div>`).join('')
+        + `<div style="display:flex;gap:6px;align-items:center;opacity:.8"><span style="width:9px;height:9px;border-radius:50%;background:${OTHER_GENRE}"></span>other / none</div>`;
+    }
+    this.legend.style.display = L.genreColour && genreRank.size ? 'flex' : 'none';
+    // Newness as a rank (0 oldest … 1 newest), so it works whatever the dates are
+    const newness = new Map<number, number>();
+    if (L.newGlow) {
+      const dated = this.shown.map((s, i) => ({ i, a: s.t.added })).filter((x) => x.a != null).sort((a, b) => (a.a as number) - (b.a as number));
+      dated.forEach((x, k) => newness.set(x.i, dated.length > 1 ? k / (dated.length - 1) : 1));
+    }
+    const STAR = [0.7, 0.85, 1, 1.2, 1.45, 1.8];
+    this.shown.forEach(({ t }, i) => {
+      if (L.genreColour) { const r = genreRank.get(gk(t.genre)); c.set(r == null ? OTHER_GENRE : GENRE_COLOURS[r]); }
+      else if (L.map) keyColour(t.camelot, c);
+      else c.set(ENERGY_COLOURS[t.energy ?? 0] ?? ENERGY_COLOURS[0]);
+      if (L.newGlow) { const k = newness.get(i); c.multiplyScalar(k == null ? 0.35 : 0.3 + 0.7 * k * k + (k > 0.95 ? 0.35 : 0)); }
+      c.toArray(tint.array as Float32Array, i * 3);
+      // Smaller dots when there are thousands, so the cloud doesn't turn into a blob
+      let sz = n > 800 ? (t.big ? 0.45 : 0.24) : n > 200 ? (t.big ? 0.6 : 0.38) : t.big ? 0.8 : 0.58;
+      if (L.starSize) sz *= STAR[Math.max(0, Math.min(5, Math.round(t.rating || 0)))];
+      if (L.sourceShape && t.source && t.source !== 'mine' && t.source !== 'mix') sz *= 1.25; // diamonds and stars need a little more room
+      (size.array as Float32Array)[i] = sz;
+      (shape.array as Float32Array)[i] = !L.sourceShape ? 0 : t.source === 'deezer' ? 1 : t.source === 'want' || t.source === 'loved' ? 2 : 0;
+      (ring.array as Float32Array)[i] = L.playedRings && (t.played || this.playedIds.has(t.id)) ? 1 : 0;
+    });
+    tint.needsUpdate = size.needsUpdate = shape.needsUpdate = ring.needsUpdate = true;
+    this.baseSize = (size.array as Float32Array).slice();
+    (this.points.material as THREE.ShaderMaterial).uniforms.pulse.value = L.bpmPulse ? 1 : 0;
+  }
+
+  /** Turns one of the Show ▾ options on or off (remembered). */
+  setLook(key: keyof CloudLooks, on: boolean) {
+    this.looks[key] = on;
+    if (on && key === 'map') this.looks.flat = false; // the two layouts can't both be on
+    if (on && key === 'flat') this.looks.map = false;
+    try { localStorage.setItem(LOOKS_KEY, JSON.stringify(this.looks)); } catch { /* not kept */ }
+    for (const [k, row] of Object.entries(this.looksBoxes)) row!.querySelector('input')!.checked = this.looks[k as keyof CloudLooks];
+    if (key === 'flat' || key === 'map') return this.relayout(key === 'map');
+    if (key === 'drift') return this.startDrift();
+    if (key === 'history') return this.drawHistory();
+    if (key === 'hideGrid') return this.showGuides();
+    if (key === 'creativeKeys') {
+      // new matches: redraw the selection's lines and tell the page (its list), drift too
+      if (this.selectedId != null) this.select(this.selectedId, false);
+      return this.startDrift();
+    }
+    this.paint();
+    this.placePlaying();
+  }
+
+  // Moves every dot to the chosen layout and redraws what hangs off their places
+  private relayout(mapChanged: boolean) {
+    const tracks = this.shown.map((s) => s.t);
+    this.showGuides();
+    this.setTracks(tracks);
+    if (this.looks.map) this.faceMap();
+    else if (mapChanged) this.view(this.looks.flat ? 'top' : 'angle');
+    else if (this.looks.flat) this.view('top');
+    this.startDrift();
+  }
+
+  // The floor grid (key wheel, BPM rings, energy scale) or the map's grid, unless Hide grid is ticked
+  private showGuides() {
+    this.wheelGuides.visible = !this.looks.map && !this.looks.hideGrid;
+    this.mapGuides.visible = this.looks.map && !this.looks.hideGrid;
+  }
+
+  // Square on to the BPM × energy map: BPM left to right, energy up
+  private faceMap() {
+    this.setMode('side'); // so view() keeps the segment chosen here
+    this.facing = 7;
+    this.view('side');
+  }
+
+  // Hides the options that mean nothing for these tracks (e.g. no star ratings on the website)
+  private showLookOptions() {
+    const has = (f: (t: CloudTrack) => unknown) => this.shown.some((s) => f(s.t));
+    const need: Partial<Record<keyof CloudLooks, boolean>> = {
+      genreColour: has((t) => t.genre), starSize: has((t) => t.rating), newGlow: has((t) => t.added != null),
+      sourceShape: has((t) => t.source === 'deezer' || t.source === 'want' || t.source === 'loved'),
+    };
+    for (const [k, ok] of Object.entries(need)) { const row = this.looksBoxes[k as keyof CloudLooks]; if (row) row.style.display = ok ? 'flex' : 'none'; }
+  }
+
+  /** Tracks already listened to (for 'Played as rings'); the cloud also counts the ones played while it's open. */
+  markPlayed(ids: Iterable<string | number>) {
+    for (const id of ids) this.playedIds.add(id);
+    if (this.looks.playedRings) this.paint();
+  }
+
+  /** Forgets which tracks were played (e.g. after the page clears its played marks). */
+  clearPlayed() {
+    this.playedIds.clear();
+    this.shown.forEach((s) => { s.t.played = false; });
+    if (this.looks.playedRings) this.paint();
+  }
+
+  // Drift: the playing track's easy mixes move 35 % of the way towards it, nudges 15 %; everything else goes home
+  private startDrift() {
+    if (!this.points) return;
+    const to = this.home.map((h) => h.clone());
+    const at = this.playingId == null ? -1 : this.index.get(this.playingId) ?? -1;
+    if (this.looks.drift && at >= 0) {
+      const centre = this.home[at];
+      for (const m of this.matches(this.shown[at].t)) {
+        const i = this.index.get(m.track.id);
+        if (i != null) to[i].lerp(centre, m.tone === 'easy' ? 0.35 : 0.15);
+      }
+    }
+    this.driftTo = to;
+    this.driftEnd = performance.now() + 1400;
+  }
+
+  private stepDrift(dt: number) {
+    if (!this.driftTo || !this.points) return;
+    const pos = this.points.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const k = 1 - Math.exp(-dt / 0.3);
+    this.shown.forEach((s, i) => { s.p.lerp(this.driftTo![i], k); s.p.toArray(pos.array as Float32Array, i * 3); });
+    pos.needsUpdate = true;
+    this.points.geometry.computeBoundingSphere();
+    if (performance.now() > this.driftEnd) {
+      this.shown.forEach((s, i) => { s.p.copy(this.driftTo![i]); s.p.toArray(pos.array as Float32Array, i * 3); });
+      pos.needsUpdate = true;
+      this.driftTo = null;
+      // Lines, labels, the trail and rings follow the dots to their new places
+      this.setPath(this.path);
+      if (this.hoverId != null) this.highlight(this.hoverId);
+      this.drawHistory();
+    }
+  }
+
+  // The fading listening trail: a line through the tracks played here, newest bright, older fading out
+  private drawHistory() {
+    if (this.historyLine) { this.scene.remove(this.historyLine); this.historyLine.geometry.dispose(); (this.historyLine.material as THREE.Material).dispose(); this.historyLine = null; }
+    this.historyDrawn = performance.now();
+    if (!this.looks.history) return;
+    const at = new Map(this.shown.map((s) => [s.t.id, s.p]));
+    const stops = this.history.slice(-40).map((h) => ({ p: at.get(h.id), at: h.at })).filter((s): s is { p: THREE.Vector3; at: number } => !!s.p);
+    if (stops.length < 2) return;
+    const now = performance.now(), pts: number[] = [], cols: number[] = [], c = new THREE.Color('#f0abfc');
+    for (let i = 1; i < stops.length; i++) {
+      // fades over an hour, and the older half of the trail is dimmer anyway
+      const fade = (s: { at: number }, k: number) => Math.max(0.06, Math.exp(-(now - s.at) / 3600000) * (0.35 + 0.65 * k));
+      const a = fade(stops[i - 1], (i - 1) / (stops.length - 1)), b = fade(stops[i], i / (stops.length - 1));
+      pts.push(...stops[i - 1].p.toArray(), ...stops[i].p.toArray());
+      cols.push(c.r * a, c.g * a, c.b * a, c.r * b, c.g * b, c.b * b);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    this.historyLine = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }));
+    this.historyLine.renderOrder = 7;
+    this.scene.add(this.historyLine);
+  }
+
   setTracks(tracks: CloudTrack[]) {
     this.shown = [];
     this.hidden = 0;
+    this.offDots.clear();
     for (const t of tracks) {
-      const p = placeOf(t);
+      const p = this.placeFor(t);
       if (p) this.shown.push({ t, p }); else this.hidden++;
+      if (t.played) this.playedIds.add(t.id);
     }
+    this.home = this.shown.map((s) => s.p.clone());
+    this.driftTo = null;
     if (this.points) { this.scene.remove(this.points); this.points.geometry.dispose(); (this.points.material as THREE.Material).dispose(); }
     const n = this.shown.length;
-    const pos = new Float32Array(n * 3), tint = new Float32Array(n * 3), size = new Float32Array(n), alpha = new Float32Array(n);
-    const c = new THREE.Color();
+    const pos = new Float32Array(n * 3), alpha = new Float32Array(n);
     this.index = new Map(this.shown.map((s, i) => [s.t.id, i]));
-    this.shown.forEach(({ t, p }, i) => {
-      p.toArray(pos, i * 3);
-      c.set(ENERGY_COLOURS[t.energy ?? 0] ?? ENERGY_COLOURS[0]).toArray(tint, i * 3);
-      // Smaller dots when there are thousands, so the cloud doesn't turn into a blob
-      size[i] = n > 800 ? (t.big ? 0.45 : 0.24) : n > 200 ? (t.big ? 0.6 : 0.38) : t.big ? 0.8 : 0.58;
-      alpha[i] = 1;
-    });
+    this.shown.forEach(({ p }, i) => { p.toArray(pos, i * 3); alpha[i] = 1; });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('tint', new THREE.BufferAttribute(tint, 3));
-    g.setAttribute('size', new THREE.BufferAttribute(size, 1));
+    g.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(n), 1));
     g.setAttribute('alpha', new THREE.BufferAttribute(alpha, 1));
-    this.baseSize = size.slice();
+    g.setAttribute('shape', new THREE.BufferAttribute(new Float32Array(n), 1));
+    g.setAttribute('ring', new THREE.BufferAttribute(new Float32Array(n), 1));
+    g.setAttribute('bpm', new THREE.BufferAttribute(new Float32Array(this.shown.map((s) => s.t.bpm || 0)), 1));
     this.playIndex = -1;
-    this.placePlaying();
-    this.highlight(null);
-    const m = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: { scale: { value: 1 } }, transparent: true, depthWrite: false });
+    const m = new THREE.ShaderMaterial({
+      vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false,
+      uniforms: { scale: { value: 1 }, time: { value: 0 }, pulse: { value: this.looks.bpmPulse ? 1 : 0 } },
+    });
     this.points = new THREE.Points(g, m);
     this.scene.add(this.points);
+    this.paint();
+    this.placePlaying();
+    this.highlight(null);
+    this.showLookOptions();
+    this.drawHistory();
     this.raycaster.params.Points = { threshold: n > 800 ? 0.16 : 0.3 };
     this.fit();
     // Keep the selection if that track is still here
@@ -673,7 +1088,7 @@ export class TrackCloud {
     const pick = <T,>(list: T[]) => (list.length ? list[Math.floor(Math.random() * list.length)] : null);
     const found = id == null ? [] : this.matchesFor(id).filter((m) => !recent.has(m.track.id));
     const of = (tone: string, used: boolean) => found.filter((m) => m.tone === tone && !!m.used === used).map((m) => m.track);
-    return pick(of('easy', false)) ?? pick(of('nudge', false)) ?? pick(of('easy', true)) ?? pick(of('nudge', true))
+    return pick(of('easy', false)) ?? pick(of('nudge', false)) ?? pick(of('creative', false)) ?? pick(of('easy', true)) ?? pick(of('nudge', true))
       ?? pick(this.shown.map((s) => s.t).filter((t) => t.id !== id && !recent.has(t.id)));
   }
 
@@ -681,14 +1096,22 @@ export class TrackCloud {
     const out: CloudMatch[] = [];
     const used = new Set(this.path);
     for (const { t: o } of this.shown) {
-      if (o.id === t.id || !keysFit(t.camelot, o.camelot)) continue;
-      const gap = tempoGap(t, o);
-      if (gap <= 8) out.push({ track: o, tone: gap <= 3 ? 'easy' : 'nudge', tempo: gap, used: used.has(o.id) });
+      if (o.id === t.id) continue;
+      if (keysFit(t.camelot, o.camelot)) {
+        const gap = tempoGap(t, o);
+        if (gap <= 8) out.push({ track: o, tone: gap <= 3 ? 'easy' : 'nudge', tempo: gap, used: used.has(o.id) });
+      } else if (this.looks.creativeKeys) {
+        // a bolder key change: only with the tempo close, so the key is the only stretch
+        const move = creativeMove(t.camelot, o.camelot);
+        const gap = move ? tempoGap(t, o) : Infinity;
+        if (gap <= 3) out.push({ track: o, tone: 'creative', tempo: gap, used: used.has(o.id), move: move! });
+      }
     }
     const e = (o: CloudTrack) => (o.energy && t.energy ? Math.abs(o.energy - t.energy) : 1);
+    const order = { easy: 0, nudge: 1, creative: 2 };
     // Tracks already on the trail last, so they aren't used again unless nothing else fits
     return out.sort((a, b) => (a.used !== b.used ? (a.used ? 1 : -1)
-      : a.tone === b.tone ? a.tempo / 3 + e(a.track) - (b.tempo / 3 + e(b.track)) : a.tone === 'easy' ? -1 : 1));
+      : a.tone === b.tone ? a.tempo / 3 + e(a.track) - (b.tempo / 3 + e(b.track)) : order[a.tone] - order[b.tone]));
   }
 
   // onSelect's `fresh` is false when the same track is selected again (e.g. when the cloud is redrawn),
@@ -699,6 +1122,7 @@ export class TrackCloud {
     const hit = id == null ? null : this.shown.find((s) => s.t.id === id) ?? null;
     if (this.lines) { this.scene.remove(this.lines); this.lines.geometry.dispose(); (this.lines.material as THREE.Material).dispose(); this.lines = null; }
     clearGroup(this.names);
+    this.offDots.clear();
     const alpha = this.points?.geometry.getAttribute('alpha') as THREE.BufferAttribute | undefined;
     if (!hit) {
       this.ring.visible = false;
@@ -708,14 +1132,21 @@ export class TrackCloud {
     }
     const found = this.matches(hit.t);
     const near = new Set(found.map((m) => m.track.id));
+    // The tracks that get a line (40 best not already on the trail)
+    const linked = [...found.filter((x) => !x.used && x.tone !== 'creative').slice(0, 40), ...found.filter((x) => !x.used && x.tone === 'creative').slice(0, 25)];
+    const linkedIds = new Set(linked.map((m) => m.track.id));
     if (alpha) {
       const used = new Set(this.path);
-      this.shown.forEach((s, i) => { (alpha.array as Float32Array)[i] = s.t.id === id ? 1 : near.has(s.t.id) && !used.has(s.t.id) ? 0.95 : used.has(s.t.id) ? 0.6 : 0.18; });
+      this.shown.forEach((s, i) => {
+        const keep = s.t.id === id || linkedIds.has(s.t.id) || s.t.id === this.playingId;
+        if (this.onlyLinked && !keep) { (alpha.array as Float32Array)[i] = 0; this.offDots.add(i); return; }
+        (alpha.array as Float32Array)[i] = s.t.id === id ? 1 : near.has(s.t.id) && !used.has(s.t.id) ? 0.95 : used.has(s.t.id) ? 0.6 : 0.18;
+      });
       alpha.needsUpdate = true;
     }
     // Lines to the 40 best: cyan for easy mixes, amber for a tempo nudge
     const pts: number[] = [], cols: number[] = [];
-    const cyan = new THREE.Color('#22d3ee'), amber = new THREE.Color('#fcd34d');
+    const cyan = new THREE.Color('#22d3ee'), amber = new THREE.Color('#fcd34d'), rose = new THREE.Color(CREATIVE_COLOUR);
     const name = (t: CloudTrack) => { const s = `${t.artist ? `${t.artist} - ` : ''}${t.title}`; return s.length > 48 ? `${s.slice(0, 46)}…` : s; };
     const tag = (t: CloudTrack, p: THREE.Vector3, colour: string, height: number) => {
       const l = label(name(t), colour, height, true, true);
@@ -725,12 +1156,12 @@ export class TrackCloud {
       this.names.add(l);
     };
     if (this.showNames) tag(hit.t, hit.p, '#ffffff', 0.034); // first, so it wins when names would overlap
-    for (const m of found.filter((x) => !x.used).slice(0, 40)) {
+    for (const m of linked) {
       const p = this.shown.find((s) => s.t.id === m.track.id)!.p;
-      const c = m.tone === 'easy' ? cyan : amber;
+      const c = m.tone === 'easy' ? cyan : m.tone === 'creative' ? rose : amber;
       pts.push(...hit.p.toArray(), ...p.toArray());
       cols.push(c.r, c.g, c.b, c.r, c.g, c.b);
-      if (this.showNames) tag(m.track, p, m.tone === 'easy' ? '#67e8f9' : '#fcd34d', 0.024);
+      if (this.showNames) tag(m.track, p, m.tone === 'easy' ? '#67e8f9' : m.tone === 'creative' ? '#fda4af' : '#fcd34d', 0.024);
     }
     if (pts.length) {
       const g = new THREE.BufferGeometry();
@@ -796,7 +1227,7 @@ export class TrackCloud {
     const r = this.renderer.domElement.getBoundingClientRect();
     const v = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     this.raycaster.setFromCamera(v, this.camera);
-    const hits = this.raycaster.intersectObject(this.points);
+    const hits = this.raycaster.intersectObject(this.points).filter((h) => h.index == null || !this.offDots.has(h.index));
     if (!hits.length) return null;
     // Nearest to the pointer, not the nearest to the camera
     const best = hits.reduce((a, b) => ((b.distanceToRay ?? 0) < (a.distanceToRay ?? 0) ? b : a));
@@ -855,10 +1286,16 @@ export class TrackCloud {
     }
   }
 
+  private lastFrame = performance.now();
   private loop = () => {
     this.frame = requestAnimationFrame(this.loop);
     // Hidden (another tab is showing): don't draw. (offsetParent is null in full screen too, so not that)
     if (!this.box.getClientRects().length) return;
+    const now = performance.now(), dt = Math.min(0.1, (now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+    if (this.points) (this.points.material as THREE.ShaderMaterial).uniforms.time.value = now / 1000;
+    this.stepDrift(dt);
+    if (this.looks.history && this.historyLine && now - this.historyDrawn > 30000) this.drawHistory(); // keep fading
     if (this.flight) {
       const k = Math.min(1, (performance.now() - this.flight.start) / 700);
       const ease = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
@@ -937,6 +1374,8 @@ export class TrackCloud {
     this.renderer.domElement.remove();
     this.tip.remove();
     this.bar.remove();
+    this.legend.remove();
+    document.removeEventListener('pointerdown', this.closeMenu);
     document.removeEventListener('fullscreenchange', this.onFullscreen);
   }
 }

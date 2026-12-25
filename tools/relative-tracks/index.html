@@ -109,6 +109,17 @@
   .folders .chip button { padding: 0 6px; font-size: 12px; }
   .folders .chip input { margin: 0; accent-color: var(--cyan); cursor: pointer; }
   .folders .chip.off { opacity: .5; }
+  button.del { padding: 0 6px; }
+  button.del:hover { color: #f87171; border-color: #f8717188; }
+  .binbox { margin: 6px 0; font-size: 13px; color: var(--dim); }
+  .binbox summary { cursor: pointer; }
+  .binbox ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 260px; overflow-y: auto; max-width: 760px; }
+  .binbox li { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+  .binbox li .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  .folders .chip .refolder { font-size: 14px; line-height: 1; }
+  .folders .chip .refolder:disabled { opacity: .35; cursor: default; }
+  .folders .chip .refolder.spinning { opacity: 1; color: var(--cyan); animation: rt-spin 1.2s linear infinite; }
+  @keyframes rt-spin { to { transform: rotate(360deg); } }
   .pmark { color: var(--cyan); font-weight: 700; margin-right: 4px; }
   .was-played { opacity: .62; }
   .pl-group { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 8px 6px 2px; }
@@ -412,6 +423,7 @@
       <button id="stopScan" hidden>Stop</button>
     </div>
     <div class="folders" id="folders"></div>
+    <div id="binBox" class="binbox" hidden></div>
     <div class="bar" id="scanBar" hidden><div style="width:0"></div></div>
     <div class="status" id="scanStatus"></div>
     <div class="status" id="sourcesStatus" style="font-size:13px"></div>
@@ -727,6 +739,7 @@ function markPlayed(uid) {
   if (!uid || playedSet.has(uid)) return;
   playedSet.add(uid);
   save('rt-played', [...playedSet].slice(-3000));
+  cloud?.markPlayed([uid]);
   showPlayedInfo();
 }
 function showPlayedInfo() {
@@ -1008,7 +1021,7 @@ function row(t) {
     <div class="num wide">${bpm} BPM</div><div class="wide">${key}</div><div class="wide">${energyBadge(r.energy)}</div>
     <div class="num wide">${clock(t.duration)}</div>
     <div class="meta num">${bpm} · ${key} ${energyBadge(r.energy)}</div>
-    <div class="btns">${t.is_mix || t.error ? '' : `<button data-pladd="${t.uid}" title="Add to the new rekordbox playlist">+</button> <button data-match="${t.uid}">Match ▸</button>`}</div>
+    <div class="btns">${t.is_mix || t.error ? '' : `<button data-pladd="${t.uid}" title="Add to the new rekordbox playlist">+</button> <button data-match="${t.uid}">Match ▸</button>`} ${delBtn(t.uid)}</div>
     ${seekBar(t)}</div>`;
 }
 function renderCollection() {
@@ -1220,7 +1233,7 @@ function plTrackRow(t, i, opts = {}) {
     <span style="color:var(--dim);width:22px;text-align:right">${i + 1}</span>
     <span class="nm${pdim(t.uid)}">${pmark(t.uid)}${esc(t.artist)}${t.artist ? ' <span style="color:var(--dim)">-</span> ' : ''}${esc(t.title)}</span>
     <span class="facts">${r.bpm ? `${Math.round(r.bpm * 10) / 10} · ` : ''}<b style="color:var(--text)">${esc(r.camelot || '')}</b> ${energyBadge(r.energy)}</span>
-    ${cloudBtn(t.uid)}
+    ${cloudBtn(t.uid)}${delBtn(t.uid)}
     ${opts.edit ? `<button class="mv" data-plmove="${i}:-1" title="Up" ${i === 0 ? 'disabled' : ''}>↑</button><button class="mv" data-plmove="${i}:1" title="Down" ${i === plNew.uids.length - 1 ? 'disabled' : ''}>↓</button><button class="mv" data-plremove="${i}" title="Remove">×</button>` : ''}
     ${opts.add && t.uid ? `<button class="mv" data-pladd="${t.uid}" title="Add to the new playlist">+</button>` : ''}</div>`;
 }
@@ -1542,7 +1555,16 @@ function showTab(name) {
   document.body.classList.toggle('fit', name === 'cloud');
   if (name === 'cloud') window.scrollTo(0, 0);
   save('rt-tab', name);
-  if (name === 'cloud') startCloud();
+  if (name === 'cloud') { startCloud(); focusPlaying(); }
+}
+// Coming to the Cloud while a track plays (started in My collection, a playlist…): that track is selected and
+// the view flies to it; it keeps playing. If the Cloud's filters hide it, say so rather than clearing them.
+function focusPlaying() {
+  if (!cloud || !playingId) return;
+  cloud.setPlaying(playingId);
+  if (cloudPick?.uid === playingId) return;
+  if (cloud.tracks().some(t => t.id === playingId)) cloud.select(playingId);
+  else if (String(playingId).startsWith('c') && cloud.tracks().length) toast("The track that's playing is hidden by the Cloud's genre / BPM / star filters (☁ on its row shows it anyway).");
 }
 
 // ---- Cloud: your collection in 3D (key round the circle, BPM out from the middle, energy up)
@@ -1579,11 +1601,15 @@ function startCloud() {
   if (!cloudBeat && window.cloudBeatMeter) { cloudBeat = cloudBeatMeter(audio); cloud.setBeat(cloudBeat); }
   // Redraw only when the collection or the genre has changed
   fitCloud();
-  const key = `${collVersion}|${genreKey()}|${bpmRange.min}-${bpmRange.max}|${starSel ? [...starSel].sort().join() : '*'}`;
+  const key = `${collVersion}|${genreKey()}|${bpmRange.min}-${bpmRange.max}|${starSel ? [...starSel].sort().join() : '*'}|${wantBook.current}:${want.length}`;
   if (cloudShown === key) return;
   cloudShown = key;
+  const wantUids = new Set(want.map(w => w.uid));
   const list = coll.filter(t => !t.is_mix && !analysis[t.uid]?.failed && genreMatches(t) && bpmMatches(t) && starsMatch(t)).map(t => ({
     id: t.uid, artist: t.artist, title: t.title, bpm: t.bpm, bpmAlt: t.bpm_alt, camelot: t.camelot, key: t.key, energy: t.energy,
+    // for the Show ▾ options
+    genre: genreOf(t) || null, rating: t.rating || 0, added: t.added ?? null, played: playedSet.has(t.uid),
+    source: wantUids.has(t.uid) ? 'want' : 'mine',
   }));
   cloud.setTracks(list);
   syncTrail();
@@ -1644,15 +1670,15 @@ function renderCloudSide() {
   const side = $('cloudSide');
   if (!cloudPick) {
     return setHTML(side, `<div style="flex:1"><b>How to read it</b>
-      <p><span style="color:var(--cyan)">Round the circle</span>: key, in Camelot order (1A … 12B on the floor), so neighbouring keys mix.</p>
+      <p><span style="color:var(--cyan)">Round the circle</span>: key, in Camelot order (1A … 12B on the floor, each with its usual key name beside it, e.g. 8A Am, 8B C), so neighbouring keys mix.</p>
       <p><span style="color:var(--cyan)">Out from the middle</span>: BPM, slow inside, fast outside.</p>
       <p><span style="color:var(--cyan)">Height and colour</span>: energy, E1 low to E10 high.</p>
-      <p>Click a dot: <span style="color:var(--cyan)">cyan lines</span> go to tracks that mix easily (in key, within 3% tempo), <span style="color:var(--amber)">amber</span> to ones that need a nudge (within 8%).</p>
+      <p>Click a dot: <span style="color:var(--cyan)">cyan lines</span> go to tracks that mix easily (in key, within 3% tempo), <span style="color:var(--amber)">amber</span> to ones that need a nudge (within 8%). Tick Show ▾ ▸ <span style="color:#fb7185">Creative key changes</span> for bolder key moves (+2 energy boost, ±7 semitone, diagonal, major↔minor).</p>
       <p><span style="color:#c084fc">Dotted line</span>: your new playlist in order (+ Playlist adds the selected track to its end).</p></div>${trailInfo()}`);
   }
   const t = tracks.get(cloudPick.uid);
   const fresh = cloudPick.matches.filter(m => !m.used), used = cloudPick.matches.filter(m => m.used);
-  const easy = fresh.filter(m => m.tone === 'easy'), nudge = fresh.filter(m => m.tone === 'nudge');
+  const easy = fresh.filter(m => m.tone === 'easy'), nudge = fresh.filter(m => m.tone === 'nudge'), creative = fresh.filter(m => m.tone === 'creative');
   const onTrail = plNew.uids.indexOf(t.uid);
   const colour = CLOUD_ENERGY_COLOURS[t.energy || 0];
   setHTML(side, `
@@ -1669,14 +1695,15 @@ function renderCloudSide() {
       <button data-match="${t.uid}">Match ▸</button>
       <button data-want="${t.uid}">${want.some(w => w.uid === t.uid) ? '★ Wanted' : '☆ Want'}</button>
       <button data-pladd="${t.uid}" title="Add to the new rekordbox playlist">+ Playlist</button>
+      ${delBtn(t.uid, '🗑 Delete')}
     </div>
     ${trailOn() && onTrail >= 0 ? `<div style="font-size:12px;color:#c084fc;margin-top:6px">Track ${onTrail + 1} of the playlist trail</div>` : ''}
-    <h3 style="display:flex;gap:6px;align-items:baseline"><span style="flex:1">Mixes easily with ${easy.length}${nudge.length ? ` · nudge ${nudge.length}` : ''}${used.length ? ` <span style="color:var(--dim);font-weight:400">· ${used.length} already in the playlist</span>` : ''}</span>
+    <h3 style="display:flex;gap:6px;align-items:baseline"><span style="flex:1">Mixes easily with ${easy.length}${nudge.length ? ` · nudge ${nudge.length}` : ''}${creative.length ? ` · <span style="color:#fb7185">creative ${creative.length}</span>` : ''}${used.length ? ` <span style="color:var(--dim);font-weight:400">· ${used.length} already in the playlist</span>` : ''}</span>
       <button data-cloudclear title="Clear the selection (the playing track keeps playing)" style="padding:0 8px;font-size:12px;font-weight:400">✕ Clear</button></h3>
-    <ul>${[...easy, ...nudge, ...used].map(m => `<li><button data-cloudpick="${m.track.id}"${m.used ? ' style="opacity:.45" title="Already in the playlist"' : ''}>
-      <span class="k" style="color:${m.tone === 'easy' ? 'var(--cyan)' : 'var(--amber)'}">${esc(m.track.camelot)}</span>
+    <ul>${[...easy, ...nudge, ...creative, ...used].map(m => `<li><button data-cloudpick="${m.track.id}"${m.used ? ' style="opacity:.45" title="Already in the playlist"' : ''}>
+      <span class="k" style="color:${m.tone === 'easy' ? 'var(--cyan)' : m.tone === 'creative' ? '#fb7185' : 'var(--amber)'}"${m.move ? ` title="${esc(m.move)}"` : ''}>${esc(m.track.camelot)}</span>
       <span class="n${pdim(m.track.id)}">${pmark(m.track.id)}${m.track.artist ? `${esc(m.track.artist)} <span style="color:var(--dim)">-</span> ` : ''}<span style="color:#c8c8d8">${esc(m.track.title)}</span></span>
-      <span style="color:var(--dim)">${m.used ? `#${plNew.uids.indexOf(m.track.id) + 1} ` : ''}${m.tempo.toFixed(1)}%</span></button></li>`).join('') || '<li style="color:var(--dim)">Nothing in your collection mixes easily with it.</li>'}</ul>${trailInfo()}`);
+      <span style="color:var(--dim)">${m.move ? `<span style="color:#fda4af">${esc(m.move)}</span> ` : ''}${m.used ? `#${plNew.uids.indexOf(m.track.id) + 1} ` : ''}${m.tempo.toFixed(1)}%</span></button></li>`).join('') || '<li style="color:var(--dim)">Nothing in your collection mixes easily with it.</li>'}</ul>${trailInfo()}`);
   markCloudHover(false);
 }
 $('cloudWhole').onclick = () => { cloud?.select(null); cloud?.overview(); };
@@ -1705,6 +1732,7 @@ async function loadCollection() {
     const data = await api('/api/collection');
     if (document.activeElement !== $('folder')) $('folder').value = data.folder;
     showFolders(data.folders || []);
+    showBin();
     addCollection(data.tracks);
     fillGenres();
     showStars();
@@ -1715,6 +1743,9 @@ async function loadCollection() {
   } catch (e) { $('scanStatus').textContent = e.message; }
 }
 function showScan(s) {
+  const was = `${scanState.running}|${scanState.folder}`;
+  scanState = { running: !!s.running, folder: s.folder || '' };
+  if (was !== `${scanState.running}|${scanState.folder}` && folderList.length) showFolders(folderList); // ↻ buttons follow
   $('scan').hidden = s.running;
   $('stopScan').hidden = !s.running;
   $('scanBar').hidden = !s.running;
@@ -1765,10 +1796,25 @@ $('scan').onclick = async () => {
 };
 // ---- Folders in the collection: browse for one, see each with its count, take one out
 function showFolders(list) {
+  folderList = list;
   $('folders').innerHTML = list.length ? 'In your collection: ' + list.map(f => `<span class="chip${f.on === false ? ' off' : ''}" title="${esc(f.folder)}">
     ${list.length > 1 ? `<input type="checkbox" data-folderon="${esc(f.folder)}"${f.on === false ? '' : ' checked'} title="Ticked: its tracks are in My collection, the Cloud and suggestions. Unticked: left out (nothing is deleted)">` : ''}${esc(f.folder)} <b>${f.tracks}</b>
+    <button data-refolder="${esc(f.folder)}" class="refolder${scanState.running && sameFolder(scanState.folder, f.folder) ? ' spinning' : ''}"${scanState.running ? ' disabled' : ''}
+      title="${scanState.running ? (sameFolder(scanState.folder, f.folder) ? 'Being refreshed now' : 'Wait for the analysis that is running') : 'Refresh: look for new, changed or deleted files in this folder and analyse the new ones'}">↻</button>
     ${list.length > 1 ? `<button data-rmfolder="${esc(f.folder)}" title="Stop showing this folder's tracks (nothing is deleted)">✕</button>` : ''}</span>`).join('') : '';
 }
+const folderKey = f => f.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); // C:\A\ = c:/a
+const sameFolder = (a, b) => !!a && !!b && folderKey(a) === folderKey(b);
+let scanState = { running: false, folder: '' }, folderList = [];
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-refolder]');
+  if (!b || b.disabled) return;
+  try {
+    const s = await api('/api/collection/scan', { folder: b.dataset.refolder, refresh: true });
+    showScan(s);
+    toast(`Refreshing ${b.dataset.refolder}: new and changed files are analysed, deleted ones dropped.`);
+  } catch (err) { toast(err.message, true); }
+});
 $('browse').onclick = async () => {
   $('browse').disabled = true;
   $('scanStatus').textContent = 'Choose a folder in the window that opened…';
@@ -1794,6 +1840,68 @@ document.addEventListener('change', async e => {
   catch (err) { box.checked = !box.checked; box.disabled = false; toast(err.message, true); }
 });
 $('stopScan').onclick = () => api('/api/collection/stop', {}).then(showScan).catch(() => {});
+
+// ---- Deleting tracks you never want: the file goes to "__Deleted tracks" on its drive and is deleted for good
+// after 30 days; until then My collection ▸ Deleted tracks can put it back
+function delBtn(uid, text = '🗑') {
+  const t = uid && tracks.get(uid);
+  return t && String(uid).startsWith('c') ? `<button class="mv del" data-del="${uid}" title="Delete this track: moved to '__Deleted tracks' on its drive, deleted for good after 30 days (restore it until then)">${text}</button>` : '';
+}
+async function delTracks(uids) {
+  const ts = uids.map(u => tracks.get(u)).filter(Boolean);
+  if (!ts.length) return;
+  const name = ts.length === 1 ? `"${ts[0].artist ? `${ts[0].artist} - ` : ''}${ts[0].title}"` : `${ts.length} tracks`;
+  if (!confirm(`Delete ${name}?\n\nThe file is moved to "__Deleted tracks" on its drive and deleted for good after 30 days. Until then you can put it back (My collection ▸ Deleted tracks).`)) return;
+  const wasPlaying = uids.includes(playingId);
+  if (wasPlaying) { audio.pause(); audio.removeAttribute('src'); audio.load(); playingId = null; } // lets go of the file
+  let r;
+  try { r = await api('/api/delete', { ids: uids.map(u => u.slice(1)) }); }
+  catch (e) { return toast(e.message, true); }
+  const gone = new Set(r.deleted.map(id => 'c' + id));
+  if (gone.size) {
+    coll = coll.filter(t => !gone.has(t.uid));
+    collVersion++;
+    if (plNew.uids.some(u => gone.has(u))) { plNew.uids = plNew.uids.filter(u => !gone.has(u)); plSaveState(); }
+    if (cloudPick && gone.has(cloudPick.uid)) { cloudPick = null; cloud?.select(null); }
+    shown = Math.min(shown, 150);
+    renderAll();
+    if (!$('tab-cloud').hidden) startCloud();
+    if (wasPlaying && radioOn) radioNext();
+    toast(`Deleted ${gone.size === 1 ? name : `${gone.size} tracks`}: in "__Deleted tracks" for ${r.days} days (My collection ▸ Deleted tracks to put it back).`);
+    showBin();
+  }
+  if (r.failed.length) toast(`Couldn't delete ${r.failed.length}: ${r.failed[0].error}`, true);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-del]');
+  if (!b) return;
+  e.preventDefault();
+  e.stopPropagation();
+  delTracks([b.dataset.del]);
+}, true);
+async function showBin(open) {
+  let r;
+  try { r = await api('/api/deleted'); } catch { return; }
+  const box = $('binBox');
+  box.hidden = !r.items.length;
+  if (!r.items.length) return (box.innerHTML = '');
+  const wasOpen = open ?? !!box.querySelector('details')?.open;
+  box.innerHTML = `<details${wasOpen ? ' open' : ''}><summary>🗑 Deleted tracks: ${r.items.length} (each deleted for good ${r.days} days after you deleted it)</summary><ul>
+    ${r.items.map(x => `<li><span class="nm" title="${esc(x.path)}">${x.artist ? `${esc(x.artist)} <span style="color:var(--dim)">-</span> ` : ''}${esc(x.title)}</span>
+      <span>${x.days_left ? `${x.days_left} day${x.days_left > 1 ? 's' : ''} left` : 'goes today'}</span>
+      <button data-restore="${x.id}" title="Put the file back where it was, with its analysis">Restore</button></li>`).join('')}</ul></details>`;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-restore]');
+  if (!b) return;
+  b.disabled = true;
+  try {
+    const r = await api('/api/deleted/restore', { id: b.dataset.restore });
+    toast(`Put back: ${r.path}`);
+    showBin(true);
+    loadCollection();
+  } catch (err) { b.disabled = false; toast(err.message, true); }
+});
 
 // ---- Clicks
 function playUid(uid) {
@@ -1966,7 +2074,7 @@ document.addEventListener('click', e => {
   if (!e.target.closest('[data-clearplayed]')) return;
   e.preventDefault();
   if (!confirm(`Clear the ✓ played marks (${playedSet.size} tracks)?`)) return;
-  playedSet = new Set(); save('rt-played', []); showPlayedInfo(); renderNow();
+  playedSet = new Set(); save('rt-played', []); showPlayedInfo(); cloud?.clearPlayed(); renderNow();
 });
 showBpmRange();
 showStars();

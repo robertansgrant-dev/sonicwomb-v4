@@ -24,3 +24,5 @@ tools/relative-tracks/deezer_genres.json
 tools/relative-tracks/rekordbox-backups/
 tools/relative-tracks/wantlists.json
 tools/relative-tracks/wantlists.tmp
+tools/relative-tracks/deleted.json
+tools/relative-tracks/deleted.tmp

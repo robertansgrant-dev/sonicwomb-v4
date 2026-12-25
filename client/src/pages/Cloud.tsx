@@ -142,11 +142,15 @@ export default function Cloud({ currentMix }: Props) {
     const id = setTimeout(() => {
       cloud.current?.setTracks(list.map((t): CloudTrack => {
         const a = analysis[t.id];
-        return { id: t.id, artist: t.artist, title: t.title, bpm: a?.bpm ?? null, bpmAlt: a?.bpmAlt ?? null, camelot: a?.camelot ?? null, key: a?.key ?? null, energy: a?.energy ?? null, big: t.big };
+        return {
+          id: t.id, artist: t.artist, title: t.title, bpm: a?.bpm ?? null, bpmAlt: a?.bpmAlt ?? null, camelot: a?.camelot ?? null, key: a?.key ?? null, energy: a?.energy ?? null, big: t.big,
+          // for Show ▾ ▸ Shape by source: round = from the mixes, diamond = suggestion, star = loved
+          source: loved.isLoved(t.artist, t.title, t.id) ? 'loved' : t.big ? 'mix' : 'deezer',
+        };
       }));
     }, 250);
     return () => clearTimeout(id);
-  }, [list, analysis]);
+  }, [list, analysis, loved.list]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const play = useCallback(async (t: ExploreTrack) => {
     const click = ++playClick.current;
@@ -237,6 +241,7 @@ export default function Cloud({ currentMix }: Props) {
   const a = picked ? analysis[picked.t.id] : undefined;
   const easy = picked?.matches.filter((m) => m.tone === 'easy') ?? [];
   const nudge = picked?.matches.filter((m) => m.tone === 'nudge') ?? [];
+  const creative = picked?.matches.filter((m) => m.tone === 'creative') ?? [];
   const isLoved = picked ? loved.isLoved(picked.t.artist, picked.t.title, picked.t.id) : false;
 
   return (
@@ -276,10 +281,10 @@ export default function Cloud({ currentMix }: Props) {
               {!picked ? (
                 <div className="text-sm text-gray-400 space-y-2">
                   <p className="text-white">How to read it</p>
-                  <p><span className="text-cyan-300">Round the circle</span>: key, in Camelot order (1A … 12B on the floor), so neighbouring keys mix.</p>
+                  <p><span className="text-cyan-300">Round the circle</span>: key, in Camelot order (1A … 12B on the floor, each with its usual key name beside it, e.g. 8A Am, 8B C), so neighbouring keys mix.</p>
                   <p><span className="text-cyan-300">Out from the middle</span>: BPM, slow inside, fast outside.</p>
                   <p><span className="text-cyan-300">Height and colour</span>: energy, E1 low to E10 high.</p>
-                  <p>Click a dot: <span className="text-cyan-300">cyan lines</span> go to tracks that mix easily (in key, within 3% tempo), <span className="text-amber-300">amber</span> to ones that need a tempo nudge (within 8%).</p>
+                  <p>Click a dot: <span className="text-cyan-300">cyan lines</span> go to tracks that mix easily (in key, within 3% tempo), <span className="text-amber-300">amber</span> to ones that need a tempo nudge (within 8%). Tick Show ▾ ▸ <span className="text-rose-400">Creative key changes</span> for bolder key moves (+2 energy boost, ±7 semitone, diagonal, major↔minor).</p>
                 </div>
               ) : (
                 <>
@@ -312,23 +317,24 @@ export default function Cloud({ currentMix }: Props) {
                     <a href={picked.t.link} target="_blank" rel="noopener noreferrer" className={SMALL_BUTTON}>Deezer</a>
                   </div>
                   <h3 className="mt-3 text-xs uppercase tracking-wider text-gray-400 flex items-baseline gap-2">
-                    <span className="flex-1">Mixes easily with {easy.length}{nudge.length ? ` · nudge ${nudge.length}` : ''}</span>
+                    <span className="flex-1">Mixes easily with {easy.length}{nudge.length ? ` · nudge ${nudge.length}` : ''}{creative.length ? ` · creative ${creative.length}` : ''}</span>
                     <button type="button" onClick={() => cloud.current?.select(null)} title="Clear the selection (the playing track keeps playing)"
                       className="normal-case tracking-normal px-2 py-0.5 rounded border border-white/20 text-gray-300 hover:text-cyan-400 hover:border-cyan-400/50">✕ Clear</button>
                   </h3>
                   <ul className="mt-1 flex-1 min-h-0 overflow-y-auto max-h-64 lg:max-h-none pr-1 text-xs">
-                    {[...easy, ...nudge].map((m) => (
+                    {[...easy, ...nudge, ...creative].map((m) => (
                       <li key={m.track.id}>
                         <button type="button" onClick={() => cloud.current?.select(m.track.id)} data-cloudrow={m.track.id}
                           onMouseEnter={() => cloud.current?.highlight(m.track.id)} onMouseLeave={() => cloud.current?.highlight(null)}
                           className={`w-full text-left py-1 px-1.5 rounded hover:bg-white/10 flex gap-2 ${hoverId === m.track.id ? 'bg-fuchsia-500/20 ring-1 ring-fuchsia-300/60' : ''}`}>
-                          <span className={m.tone === 'easy' ? 'text-cyan-300' : 'text-amber-300'}>{m.track.camelot}</span>
+                          <span className={m.tone === 'easy' ? 'text-cyan-300' : m.tone === 'creative' ? 'text-rose-400' : 'text-amber-300'} title={m.move}>{m.track.camelot}</span>
                           <span className="min-w-0 flex-1 truncate"><span className="text-white">{m.track.artist}</span>{m.track.artist && <span className="text-gray-500"> - </span>}<span className="text-gray-300">{m.track.title}</span></span>
+                          {m.move && <span className="text-rose-300/80 whitespace-nowrap">{m.move}</span>}
                           <span className="text-gray-500 tabular-nums">{m.tempo.toFixed(1)}%</span>
                         </button>
                       </li>
                     ))}
-                    {!easy.length && !nudge.length && <li className="text-gray-400">Nothing in this cloud mixes easily with it.</li>}
+                    {!easy.length && !nudge.length && !creative.length && <li className="text-gray-400">Nothing in this cloud mixes easily with it.</li>}
                   </ul>
                 </>
               )}

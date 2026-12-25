@@ -14,6 +14,7 @@ Needs: Python 3.9+, numpy, ffmpeg on PATH. See README.md.
 
 import asyncio
 import json
+import math
 import os
 import re
 import shutil
@@ -395,7 +396,7 @@ try:
     collection = json.loads(COLLECTION_FILE.read_text(encoding="utf-8"))
 except (OSError, ValueError):
     collection = {"next_id": 1, "tracks": {}}  # tracks: file path -> analysis
-scan = {"running": False, "stop": False, "done": 0, "total": 0, "errors": 0, "started": 0.0, "message": ""}
+scan = {"running": False, "stop": False, "done": 0, "total": 0, "errors": 0, "started": 0.0, "message": "", "folder": ""}
 
 
 def settings():
@@ -595,7 +596,8 @@ def run_scan(folder: str):
                         break
                     try:
                         if e.is_dir(follow_symlinks=False):
-                            stack.append(e.path)
+                            if e.name != BIN_NAME:  # deleted tracks wait there: not part of the collection
+                                stack.append(e.path)
                         elif Path(e.name).suffix.lower() in AUDIO_TYPES:
                             st = e.stat()
                             files[e.path] = (st.st_size, int(st.st_mtime))
@@ -656,18 +658,23 @@ def run_scan(folder: str):
         scan.update(running=False, stop=False)
 
 
-def start_scan(folder: str):
+def start_scan(folder: str, refresh: bool = False):
+    """Analyses new or changed files in a folder (and drops deleted ones). refresh: a folder already in
+    the collection, from its ↻ button: its tick box and the folder box are left as they are."""
     folder = os.path.normpath(folder.strip().strip('"'))
     if not os.path.isdir(folder):
         raise RuntimeError(f"Folder not found: {folder}")
+    if scan["running"] and refresh:
+        raise RuntimeError(f"Already analysing {scan['folder']}: try again when it has finished (or Stop it).")
     if not scan["running"]:
         s = settings()
-        s["folder"] = folder
+        if not refresh:
+            s["folder"] = folder
+            s["off"] = [f for f in s.get("off", []) if os.path.normcase(f) != os.path.normcase(folder)]  # analysing it ticks it
         if not any(os.path.normcase(f) == os.path.normcase(folder) for f in s["folders"]):
             s["folders"].append(folder)
-        s["off"] = [f for f in s.get("off", []) if os.path.normcase(f) != os.path.normcase(folder)]  # analysing it ticks it
         save_settings(s)
-        scan.update(running=True, stop=False, done=0, total=0)
+        scan.update(running=True, stop=False, done=0, total=0, folder=folder)
         threading.Thread(target=run_scan, args=(folder,), daemon=True).start()
     return scan_status()
 
@@ -676,7 +683,7 @@ def scan_status():
     left = None
     if scan["running"] and scan["done"] >= 3:
         left = round((time.time() - scan["started"]) / scan["done"] * (scan["total"] - scan["done"]))
-    return {k: scan[k] for k in ("running", "done", "total", "errors", "message")} | {"seconds_left": left}
+    return {k: scan[k] for k in ("running", "done", "total", "errors", "message", "folder")} | {"seconds_left": left}
 
 
 # ---------------------------------------------------------------- rekordbox and other sources
@@ -851,7 +858,8 @@ def collection_list():
                 counts[home] += 1
             if folder_off(home, s):  # counted, but left out
                 continue
-            tracks.append({k: v for k, v in with_sources(p, r).items() if k not in ("size", "mtime")} | {"file": os.path.relpath(p, home)})
+            tracks.append({k: v for k, v in with_sources(p, r).items() if k not in ("size", "mtime")}
+                          | {"file": os.path.relpath(p, home), "added": r.get("mtime")})  # file date, for 'New tracks glow'
     return {"folder": s["folder"], "folders": [{"folder": f, "tracks": counts[f], "on": not folder_off(f, s)} for f in folders],
             "scan": scan_status(), "tracks": tracks, "sources": sources_status()}
 
@@ -864,6 +872,169 @@ def sources_status():
 def collection_path(track_id: int):
     with collection_lock:
         return next((p for p, r in collection["tracks"].items() if r.get("id") == track_id), None)
+
+
+# ---------------------------------------------------------------- Deleting tracks you never want
+
+# A deleted file goes into "__Deleted tracks" at the top of its own drive (on the NAS that's a rename, not a copy),
+# keeping its folder layout, and is deleted for good after BIN_DAYS. Until then it can be restored.
+# RT_BIN_DIR / RT_DELETED: a test bin folder and list instead
+BIN_NAME = "__Deleted tracks"
+BIN_DAYS = 30
+BIN_DIR = os.environ.get("RT_BIN_DIR")
+DELETED_FILE = Path(os.environ.get("RT_DELETED") or HERE / "deleted.json")
+deleted_lock = threading.Lock()
+
+
+def load_deleted() -> dict:
+    try:
+        return json.loads(DELETED_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_deleted(book: dict):
+    tmp = DELETED_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(book, indent=1), encoding="utf-8")
+    os.replace(tmp, DELETED_FILE)
+
+
+def bin_place(path: str) -> str:
+    """Where a file goes in the bin: Z:\\__FLAC Library\\A\\b.flac -> Z:\\__Deleted tracks\\__FLAC Library\\A\\b.flac"""
+    drive, rest = os.path.splitdrive(os.path.normpath(path))
+    root = BIN_DIR or os.path.join(drive + os.sep, BIN_NAME)
+    return os.path.join(root, rest.lstrip("\\/"))
+
+
+def move_file(src: str, dest: str):
+    """Moves a file, retrying a few times (a file being streamed to the player is locked for a moment)."""
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    for attempt in range(4):
+        try:
+            try:
+                os.replace(src, dest)  # same drive: just a rename
+            except OSError as e:
+                if getattr(e, "winerror", None) != 17:  # 17: a different drive (only when RT_BIN_DIR points elsewhere)
+                    raise
+                shutil.move(src, dest)
+            return
+        except PermissionError:
+            if attempt == 3:
+                raise RuntimeError(f"{Path(src).name} is in use (playing?): stop it and try again")
+            time.sleep(0.6)
+
+
+def delete_tracks(ids: list) -> dict:
+    folders = settings()["folders"]
+    done, failed = [], []
+    book_changes = {}
+    for tid in ids:
+        try:
+            tid = int(str(tid).lstrip("c"))
+        except ValueError:
+            continue
+        p = collection_path(tid)
+        if not p:
+            failed.append({"id": tid, "error": "not in the collection"})
+            continue
+        if not any(in_folder(p, f) for f in folders):  # only ever files in your chosen folders
+            failed.append({"id": tid, "error": "not in one of your collection folders"})
+            continue
+        if not os.path.isfile(p):
+            failed.append({"id": tid, "error": "file not found"})
+            continue
+        dest = bin_place(p)
+        n = 2
+        while os.path.exists(dest):
+            base, ext = os.path.splitext(bin_place(p))
+            dest = f"{base} ({n}){ext}"
+            n += 1
+        try:
+            move_file(p, dest)
+        except Exception as e:
+            failed.append({"id": tid, "error": str(e)[:160]})
+            continue
+        with collection_lock:
+            record = collection["tracks"].pop(p, None) or {}
+        book_changes[str(tid)] = {"orig": p, "bin": dest, "deleted": time.time(), "record": record}
+        done.append(tid)
+    if done:
+        save_collection()
+        with deleted_lock:
+            book = load_deleted()
+            book.update(book_changes)
+            save_deleted(book)
+    return {"deleted": done, "failed": failed, "days": BIN_DAYS}
+
+
+def restore_track(tid) -> dict:
+    tid = str(tid).lstrip("c")
+    with deleted_lock:
+        book = load_deleted()
+        e = book.get(tid)
+        if not e:
+            raise RuntimeError("Not in the deleted tracks")
+        if os.path.exists(e["orig"]):
+            raise RuntimeError(f"There's already a file at {e['orig']}")
+        if not os.path.isfile(e["bin"]):
+            raise RuntimeError("The file isn't in the bin any more")
+        move_file(e["bin"], e["orig"])
+        with collection_lock:
+            collection["tracks"][e["orig"]] = e["record"]  # back as it was: no need to analyse it again
+        del book[tid]
+        save_deleted(book)
+    save_collection()
+    tidy_bin_folders(e["bin"])
+    return {"restored": int(tid), "path": e["orig"]}
+
+
+def tidy_bin_folders(path: str):
+    """Removes folders in the bin left empty."""
+    d = os.path.dirname(path)
+    while os.path.basename(d) != BIN_NAME and (not BIN_DIR or os.path.normcase(d) != os.path.normcase(BIN_DIR)) and len(d) > 3:
+        try:
+            os.rmdir(d)  # only if empty
+        except OSError:
+            break
+        d = os.path.dirname(d)
+
+
+def deleted_list() -> dict:
+    now = time.time()
+    items = [{"id": int(k), "artist": e["record"].get("artist", ""), "title": e["record"].get("title", Path(e["orig"]).stem),
+              "path": e["orig"], "days_left": max(0, math.ceil(BIN_DAYS - (now - e["deleted"]) / 86400))}
+             for k, e in load_deleted().items()]
+    return {"items": sorted(items, key=lambda x: x["days_left"]), "days": BIN_DAYS}
+
+
+def empty_old_bin():
+    """Deletes for good what has been in the bin longer than BIN_DAYS (at start and every hour)."""
+    with deleted_lock:
+        book = load_deleted()
+        cutoff = time.time() - BIN_DAYS * 86400
+        changed = False
+        for k, e in list(book.items()):
+            if e["deleted"] > cutoff:
+                continue
+            try:
+                if os.path.isfile(e["bin"]):
+                    os.remove(e["bin"])
+                tidy_bin_folders(e["bin"])
+                del book[k]
+                changed = True
+            except OSError as err:  # e.g. the NAS is offline: try again later
+                print(f"Couldn't empty {e['bin']} from the bin: {err}")
+        if changed:
+            save_deleted(book)
+
+
+def bin_keeper():
+    while True:
+        try:
+            empty_old_bin()
+        except Exception as err:
+            print(f"Bin: {err}")
+        time.sleep(3600)
 
 
 # ---------------------------------------------------------------- Copy a playlist's files to a folder
@@ -979,10 +1150,16 @@ class Handler(BaseHTTPRequestHandler):
             return browse_folder()
         if path == "/api/collection/folder_on":
             return set_folder_on((body or {}).get("folder", ""), bool((body or {}).get("on")))
+        if path == "/api/delete":
+            return delete_tracks((body or {}).get("ids") or [])
+        if path == "/api/deleted/restore":
+            return restore_track((body or {}).get("id"))
+        if path == "/api/deleted":
+            return deleted_list()
         if path == "/api/collection/remove_folder":
             return remove_folder((body or {}).get("folder", ""))
         if path == "/api/collection/scan":
-            return start_scan((body or {}).get("folder") or settings()["folder"])
+            return start_scan((body or {}).get("folder") or settings()["folder"], bool((body or {}).get("refresh")))
         if path == "/api/collection/stop":
             scan["stop"] = True
             return scan_status()
@@ -1690,6 +1867,7 @@ def main() -> None:
         return
     print(f"Relative Tracks is running at {address}")
     start_background_jobs()
+    threading.Thread(target=bin_keeper, daemon=True).start()
     if "--no-browser" in sys.argv:
         print("Press Ctrl+C to stop.")
         try:
