@@ -420,7 +420,7 @@ def in_folder(path: str, folder: str) -> bool:
     return p == f or p.startswith(f.rstrip(os.sep) + os.sep)
 
 
-def browse_folder():
+def browse_folder(title="Choose a music folder for Relative Tracks", start=None):
     """The Windows "Select folder" dialog, in front of the app window; "" if cancelled."""
     import tkinter
     from tkinter import filedialog
@@ -428,8 +428,8 @@ def browse_folder():
     try:
         root.withdraw()
         root.attributes("-topmost", True)
-        start = settings()["folder"]
-        chosen = filedialog.askdirectory(parent=root, title="Choose a music folder for Relative Tracks",
+        start = start or settings()["folder"]
+        chosen = filedialog.askdirectory(parent=root, title=title,
                                          initialdir=start if os.path.isdir(start) else os.path.expanduser("~"), mustexist=True)
     finally:
         root.destroy()
@@ -835,6 +835,82 @@ def collection_path(track_id: int):
         return next((p for p, r in collection["tracks"].items() if r.get("id") == track_id), None)
 
 
+# ---------------------------------------------------------------- Copy a playlist's files to a folder
+
+# Only ever copies: the originals aren't touched, and nothing already in the folder is overwritten
+copy_job = {"running": False, "stop": False, "done": 0, "total": 0, "bytes": 0, "total_bytes": 0,
+            "copied": 0, "skipped": 0, "missing": [], "folder": "", "message": ""}
+copy_lock = threading.Lock()
+
+
+def copy_status():
+    return {k: v for k, v in copy_job.items() if k != "stop"}
+
+
+def copy_files(folder: str, paths: list, ids: list, numbered: bool, name: str):
+    """Starts copying the playlist's original files (in order) into `folder`, with an .m3u8 playlist beside them."""
+    if not folder or not os.path.isdir(folder):
+        raise ValueError("Choose a folder that exists")
+    files = [p for p in (paths or []) if p] + [p for p in (collection_path(int(i)) for i in (ids or [])) if p]
+    if not files:
+        raise ValueError("No files to copy (only tracks with a file on this PC can be copied)")
+    with copy_lock:
+        if copy_job["running"]:
+            raise ValueError("Already copying: wait for it to finish, or Stop it")
+        sizes = [os.path.getsize(p) if os.path.isfile(p) else 0 for p in files]
+        copy_job.update(running=True, stop=False, done=0, total=len(files), bytes=0, total_bytes=sum(sizes),
+                        copied=0, skipped=0, missing=[], folder=folder, message="Starting…")
+    threading.Thread(target=run_copy, args=(folder, files, numbered, name), daemon=True).start()
+    return copy_status()
+
+
+def run_copy(folder, files, numbered, name):
+    width = max(2, len(str(len(files))))
+    names = []
+    try:
+        for n, src in enumerate(files, 1):
+            if copy_job["stop"]:
+                copy_job["message"] = f"Stopped: {copy_job['copied']} copied."
+                return
+            if not os.path.isfile(src):
+                copy_job["missing"].append(src)
+                copy_job["done"] = n
+                continue
+            base = Path(src).name
+            if numbered:
+                base = f"{n:0{width}d} - {base}"
+            dest = os.path.join(folder, base)
+            same = os.path.normcase(os.path.abspath(dest)) == os.path.normcase(os.path.abspath(src))
+            size = os.path.getsize(src)
+            if same or (os.path.isfile(dest) and os.path.getsize(dest) == size):
+                copy_job["skipped"] += 1  # already there
+            else:
+                stem, ext = os.path.splitext(dest)
+                k = 2
+                while os.path.exists(dest):  # a different file with that name: keep both
+                    dest = f"{stem} ({k}){ext}"
+                    k += 1
+                copy_job["message"] = f"Copying {Path(src).name}"
+                part = dest + ".part"
+                shutil.copy2(src, part)  # into .part first, so a stopped copy never leaves half a file under the real name
+                os.replace(part, dest)
+                copy_job["copied"] += 1
+            names.append(os.path.basename(dest))
+            copy_job["bytes"] += size
+            copy_job["done"] = n
+        if names:
+            safe = re.sub(r'[\\/:*?"<>|]+', " ", name or "Playlist").strip() or "Playlist"
+            with open(os.path.join(folder, f"{safe}.m3u8"), "w", encoding="utf-8") as f:
+                f.write("#EXTM3U\n" + "".join(f"{x}\n" for x in names))
+        gone = len(copy_job["missing"])
+        copy_job["message"] = (f"Done: {copy_job['copied']} copied" + (f", {copy_job['skipped']} already there" if copy_job["skipped"] else "")
+                               + (f", {gone} not found" if gone else "") + f" · {folder}")
+    except Exception as e:
+        copy_job["message"] = "Copy failed: " + (str(e).splitlines() or ["error"])[0][:160]
+    finally:
+        copy_job["running"] = False
+
+
 # ---------------------------------------------------------------- Server
 
 class Handler(BaseHTTPRequestHandler):
@@ -858,6 +934,16 @@ class Handler(BaseHTTPRequestHandler):
             return analyse(int(params["id"]))
         if path == "/api/collection":
             return collection_list()
+        if path == "/api/files/browse":
+            return browse_folder("Save the playlist's files to…", (body or {}).get("start") or os.path.join(os.path.expanduser("~"), "Music"))
+        if path == "/api/files/copy":
+            b = body or {}
+            return copy_files(b.get("folder", ""), b.get("paths", []), b.get("ids", []), bool(b.get("numbered")), b.get("name", ""))
+        if path == "/api/files/status":
+            return copy_status()
+        if path == "/api/files/stop":
+            copy_job["stop"] = True
+            return copy_status()
         if path == "/api/collection/browse":
             return browse_folder()
         if path == "/api/collection/remove_folder":

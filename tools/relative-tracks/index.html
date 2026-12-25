@@ -347,6 +347,9 @@
       <span class="now" id="trNow"></span>
       <div class="seek"><span class="pos"></span><input type="range" min="0" max="30" step="0.1" value="0" data-seek aria-label="Seek"><span class="len"></span></div>
     </div>
+    <div class="id-row" id="filesRow" style="font-size:13px">
+      <label title="Start each file name with its place in the playlist (01 - …), so the folder sorts in playlist order"><input type="checkbox" id="filesNumbered"> Number the files in playlist order (for Save files to…)</label>
+      <span class="status" id="filesStatus"></span><button id="filesStop" hidden>Stop copying</button></div>
     <div class="id-grid">
       <div class="id-panel">
         <h2>Your rekordbox playlists</h2>
@@ -354,7 +357,8 @@
         <div class="id-row"><button id="plReload">Read again</button><span class="status" id="plStatus"></span></div>
         <div class="id-list" id="plList" style="max-height:28vh"></div>
         <h2 id="plShowTitle" style="margin-top:10px">&nbsp;</h2>
-        <div class="id-row" id="plShowBtns" hidden><button id="plShowAnalyse">Analyse</button><button id="plCopyNew">Copy into new playlist</button></div>
+        <div class="id-row" id="plShowBtns" hidden><button id="plShowAnalyse">Analyse</button><button id="plCopyNew">Copy into new playlist</button>
+          <button data-savefiles="shown" title="Copy this playlist's original audio files into a folder you choose (the originals stay where they are)">Save files to…</button></div>
         <div id="plShow" style="height:calc(100vh - 28vh - 440px);overflow-y:auto"></div>
         <div id="plShowAnalysis" style="height:calc(100vh - 28vh - 440px);overflow-y:auto;padding-right:4px" hidden></div>
       </div>
@@ -368,7 +372,8 @@
         <div id="plBuild" style="height:calc(100vh - 600px);overflow-y:auto"></div>
         <div id="plBuildAnalysis" style="height:calc(100vh - 600px);overflow-y:auto;padding-right:4px" hidden></div>
         <div class="id-row"><button id="plAnalyse">Analyse</button><button id="plClear">Clear</button>
-          <button class="primary" id="plSave">Save to rekordbox</button><button id="plSaveAs">Save as…</button></div>
+          <button class="primary" id="plSave">Save to rekordbox</button><button id="plSaveAs">Save as…</button>
+          <button data-savefiles="new" title="Copy the new playlist's original audio files into a folder you choose (the originals stay where they are)">Save files to…</button></div>
         <div class="id-row" id="plSaveAsRow" hidden>
           <input type="text" id="plAsName" placeholder="Name in rekordbox" aria-label="Name in rekordbox">
           <label style="white-space:nowrap">in <select id="plAsFolder" aria-label="rekordbox folder"></select></label>
@@ -1365,6 +1370,37 @@ document.addEventListener('click', e => {
     renderPlaylistViews();
   }
 });
+
+// ---- Save files to…: copies a playlist's original files into a folder (nothing is moved or overwritten)
+$('filesNumbered').checked = store('rt-files-numbered', false);
+$('filesNumbered').onchange = () => save('rt-files-numbered', $('filesNumbered').checked);
+let filesTimer = null;
+function showCopy(s) {
+  const mb = b => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`;
+  $('filesStatus').textContent = s.running ? `Copying ${s.done} of ${s.total} (${mb(s.bytes)} of ${mb(s.total_bytes)}) · ${s.message}` : s.message;
+  $('filesStop').hidden = !s.running;
+  if (!s.running && filesTimer) { clearInterval(filesTimer); filesTimer = null; }
+}
+async function saveFiles(which) {
+  let paths = [], ids = [], name;
+  if (which === 'shown') {
+    if (!plPicked) return;
+    paths = plPicked.tracks.map(x => x.path).filter(Boolean); name = plPicked.name;
+  } else {
+    ids = plNew.uids.map(u => Number(u.slice(1))); name = plNew.name || $('plName').value || 'New playlist';
+  }
+  if (!paths.length && !ids.length) return toast('That playlist has no tracks to copy.', true);
+  $('filesStatus').textContent = 'Choose a folder in the window that opened…';
+  try {
+    const r = await api('/api/files/browse', { start: store('rt-files-folder', '') });
+    if (!r.folder) { $('filesStatus').textContent = ''; return; }
+    save('rt-files-folder', r.folder);
+    showCopy(await api('/api/files/copy', { folder: r.folder, paths, ids, numbered: $('filesNumbered').checked, name }));
+    if (!filesTimer) filesTimer = setInterval(() => api('/api/files/status').then(showCopy).catch(() => {}), 700);
+  } catch (e) { $('filesStatus').textContent = e.message; }
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-savefiles]'); if (b) saveFiles(b.dataset.savefiles); });
+$('filesStop').onclick = () => api('/api/files/stop', {}).then(showCopy).catch(() => {});
 
 // ---- Rekordbox tracklist tab
 let rbLoaded = false, rbPicked = null;
