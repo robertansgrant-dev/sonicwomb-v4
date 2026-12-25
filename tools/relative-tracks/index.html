@@ -133,6 +133,7 @@
   .genres .gpanel { position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; width: 300px; background: var(--panel); border: 1px solid #2f2f44;
                     border-radius: 10px; padding: 8px; box-shadow: 0 10px 30px #000a; }
   .genres .gsearch { width: 100%; margin-bottom: 6px; }
+  .genres .gfollow { display: flex; gap: 6px; align-items: center; margin: 2px 0 6px; font-size: 12px; opacity: .85; cursor: pointer; }
   .genres .gbtns { display: flex; gap: 6px; margin-bottom: 6px; }
   .genres .glist { max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; }
   .genres .glist label { display: flex; gap: 8px; align-items: center; padding: 3px 4px; border-radius: 6px; color: var(--text); }
@@ -276,6 +277,7 @@
       <details class="genres"><summary>Genres: <b class="gl">All genres</b> ▾</summary>
         <div class="gpanel"><input type="text" class="gsearch" placeholder="Find a genre" aria-label="Find a genre">
           <div class="gbtns"><button type="button" data-gall>All</button><button type="button" data-gnone>None</button></div>
+          <label class="gfollow" title="Ticked: list and count only the genres that have tracks inside the BPM range (and star choice). Unticked: every genre, counted over the whole collection."><input type="checkbox" class="gfollowbox"> Only genres in the BPM range</label>
           <div class="glist"></div></div></details>
       <span class="bpmrange" title="Only tracks in this tempo range (leave a box empty for no limit)">BPM
         <input type="number" class="bmin" min="40" max="250" step="1" placeholder="from" aria-label="BPM from"> –
@@ -419,6 +421,7 @@
       <details class="genres"><summary>Genres: <b class="gl">All genres</b> ▾</summary>
         <div class="gpanel"><input type="text" class="gsearch" placeholder="Find a genre" aria-label="Find a genre">
           <div class="gbtns"><button type="button" data-gall>All</button><button type="button" data-gnone>None</button></div>
+          <label class="gfollow" title="Ticked: list and count only the genres that have tracks inside the BPM range (and star choice). Unticked: every genre, counted over the whole collection."><input type="checkbox" class="gfollowbox"> Only genres in the BPM range</label>
           <div class="glist"></div></div></details>
       <span class="bpmrange" title="Only tracks in this tempo range (leave a box empty for no limit)">BPM
         <input type="number" class="bmin" min="40" max="250" step="1" placeholder="from" aria-label="BPM from"> –
@@ -826,7 +829,7 @@ document.addEventListener('input', e => {
   save('rt-bpm', bpmRange);
   showBpmRange();
   clearTimeout(bpmTimer); // wait for the typing to stop before redrawing
-  bpmTimer = setTimeout(() => { shown = 150; renderAll(); if (!$('tab-cloud').hidden) startCloud(); }, 350);
+  bpmTimer = setTimeout(() => { fillGenres(); shown = 150; renderAll(); if (!$('tab-cloud').hidden) startCloud(); }, 350);
 });
 // Stars: tick any mix of ratings (5 … 1, and unrated = 0); null = all. Shared by both tabs, remembered.
 let starSel = (() => { const v = store('rt-stars2', null); return Array.isArray(v) ? new Set(v) : null; })();
@@ -850,6 +853,7 @@ function starsChanged() {
   if (starSel && starSel.size === 6) starSel = null;
   save('rt-stars2', starSel ? [...starSel] : null);
   showStars();
+  fillGenres();
   shown = 150; renderAll();
   if (!$('tab-cloud').hidden) startCloud();
 }
@@ -870,26 +874,47 @@ function genreLabel() {
   const names = genreList.filter(g => genreSel.has(g.key)).map(g => g.name);
   return !names.length ? 'None' : names.length <= 2 ? names.join(' + ') : `${names.length} genres`;
 }
+// genreList = every genre in the collection (ticking and "all" work on this);
+// the picker shows only genres with tracks inside the BPM range and star choice, counted there
+let genreHere = new Map();
+// Tick box in the pickers: follow the BPM range (default) or show every genre; remembered
+let genreFollow = store('rt-genres-follow', true) !== false;
+document.addEventListener('change', e => {
+  if (!e.target.classList.contains('gfollowbox')) return;
+  genreFollow = e.target.checked;
+  save('rt-genres-follow', genreFollow);
+  renderGenres();
+});
 function fillGenres() {
-  const counts = new Map();
+  const counts = new Map(), here = new Map();
   for (const t of coll) {
     if (t.is_mix) continue;
+    const inRange = bpmMatches(t) && starsMatch(t);
     for (const g of genresOf(t).length ? genresOf(t) : ['']) {
       const k = gk(g);
       const c = counts.get(k) || { key: k, name: g || '(none)', n: 0 };
       c.n++;
       counts.set(k, c);
+      if (inRange) here.set(k, (here.get(k) || 0) + 1);
     }
   }
   genreList = [...counts.values()].sort((a, b) => (a.key === '' ? 1 : b.key === '' ? -1 : b.n - a.n || a.name.localeCompare(b.name)));
+  genreHere = here;
   renderGenres();
 }
 function renderGenres() {
+  const limited = genreFollow && (bpmRange.min != null || bpmRange.max != null || !!starSel);
+  const nOf = g => (genreFollow ? genreHere.get(g.key) : g.n);
+  const shownList = !genreFollow ? genreList : genreList.filter(g => genreHere.has(g.key))
+    .sort((a, b) => (a.key === '' ? 1 : b.key === '' ? -1 : genreHere.get(b.key) - genreHere.get(a.key) || a.name.localeCompare(b.name)));
+  const hidden = genreList.length - shownList.length;
   document.querySelectorAll('.genres:not(.starpick)').forEach(el => {
     el.querySelector('.gl').textContent = genreLabel();
+    el.querySelector('.gfollowbox').checked = genreFollow;
     const q = el.querySelector('.gsearch').value.trim().toLowerCase();
-    el.querySelector('.glist').innerHTML = genreList.filter(g => !q || g.name.toLowerCase().includes(q)).map(g =>
-      `<label><input type="checkbox" data-genre="${esc(g.key)}" ${!genreSel || genreSel.has(g.key) ? 'checked' : ''}> ${esc(g.name)} <span class="n">${g.n}</span></label>`).join('');
+    el.querySelector('.glist').innerHTML = shownList.filter(g => !q || g.name.toLowerCase().includes(q)).map(g =>
+      `<label><input type="checkbox" data-genre="${esc(g.key)}" ${!genreSel || genreSel.has(g.key) ? 'checked' : ''}> ${esc(g.name)} <span class="n">${nOf(g)}</span></label>`).join('')
+      + (limited && hidden ? `<p class="help ghidden">${hidden} genre${hidden > 1 ? 's' : ''} with no tracks ${bpmRange.min != null || bpmRange.max != null ? 'in this BPM range' : 'with these stars'} not shown</p>` : '');
   });
 }
 function genresChanged() {
@@ -1183,7 +1208,7 @@ function showInCloud(uid) {
   if (!cloud.tracks().some(t => t.id === uid)) {
     genreSel = null; bpmRange = { min: null, max: null }; starSel = null;
     save('rt-genres', null); save('rt-bpm', bpmRange); save('rt-stars2', null);
-    renderGenres(); showBpmRange(); showStars();
+    fillGenres(); showBpmRange(); showStars();
     startCloud();
     toast('The Cloud filters (genres, BPM, stars) were hiding it, so they were cleared.');
   }
