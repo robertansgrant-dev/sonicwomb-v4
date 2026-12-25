@@ -76,7 +76,7 @@ export function placeOf(t: CloudTrack): THREE.Vector3 | null {
   return new THREE.Vector3(Math.sin(angle) * r, y, -Math.cos(angle) * r);
 }
 
-function label(text: string, colour: string, height = 0.7, onTop = false): THREE.Sprite {
+function label(text: string, colour: string, height = 0.7, onTop = false, backed = false): THREE.Sprite {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
   // Drawn at twice the size, so labels stay sharp close up
@@ -85,6 +85,13 @@ function label(text: string, colour: string, height = 0.7, onTop = false): THREE
   canvas.width = Math.ceil(ctx.measureText(text).width) + 32;
   canvas.height = 120;
   ctx.font = font;
+  if (backed) {
+    // A dark pill behind the text, so it reads over bright dots of the same colour
+    ctx.fillStyle = 'rgba(4,6,16,0.72)';
+    ctx.beginPath();
+    ctx.roundRect(4, 8, canvas.width - 8, canvas.height - 12, 24);
+    ctx.fill();
+  }
   ctx.fillStyle = colour;
   ctx.textBaseline = 'middle';
   ctx.shadowColor = 'rgba(0,0,0,0.9)';
@@ -98,14 +105,82 @@ function label(text: string, colour: string, height = 0.7, onTop = false): THREE
   return sprite;
 }
 
-function ringSprite(): THREE.Sprite {
+// Removes and frees everything in a group (labels, trail)
+function clearGroup(group: THREE.Group) {
+  for (const o of [...group.children]) {
+    group.remove(o);
+    const m = o as THREE.Line | THREE.Sprite;
+    m.geometry?.dispose();
+    const mat = m.material as THREE.SpriteMaterial;
+    mat.map?.dispose();
+    mat.dispose();
+  }
+}
+
+const LABELS_KEY = 'cloud-labels';
+function loadLabels(): boolean {
+  try { return localStorage.getItem(LABELS_KEY) === '1'; } catch { return false; }
+}
+
+/** How hard the beat is hitting right now (0–1), from the bass of what `audio` is playing; the playing track's dot
+ * swells with it (TrackCloud.setBeat). The Web Audio graph is only made once the browser lets it run (after a click),
+ * because a suspended one would silence the element. Cross-site audio needs CORS (audio.crossOrigin = 'anonymous'). */
+const meters = new WeakMap<HTMLMediaElement, () => number>();
+export function beatMeter(audio: HTMLMediaElement): () => number {
+  // One per element: an element can only be wired into Web Audio once (React's double start in dev would make two)
+  const had = meters.get(audio);
+  if (had) return had;
+  let ctx: AudioContext | null = null, an: AnalyserNode | null = null, bins: Uint8Array<ArrayBuffer> | null = null, hooking = false;
+  let avg = -1, env = 0, last = 0;
+  const hook = async () => {
+    if (an) { if (ctx!.state !== 'running') ctx!.resume().catch(() => {}); return; }
+    if (hooking) return;
+    hooking = true;
+    try {
+      const c = ctx ?? (ctx = new AudioContext());
+      if (c.state !== 'running') await c.resume().catch(() => {});
+      if (c.state !== 'running') return; // not allowed yet: tried again on the next play
+      const src = c.createMediaElementSource(audio);
+      const a = c.createAnalyser();
+      a.fftSize = 1024;
+      a.smoothingTimeConstant = 0.5;
+      src.connect(c.destination);
+      src.connect(a);
+      bins = new Uint8Array(a.frequencyBinCount);
+      an = a;
+    } catch { /* no beat: the dot just doesn't pulse */ } finally { hooking = false; }
+  };
+  audio.addEventListener('play', hook);
+  if (!audio.paused) hook();
+  const meter = () => {
+    if (!an || !ctx || audio.paused) return (env *= 0.9);
+    an.getByteFrequencyData(bins!);
+    // The kick drum's band (about 45–140 Hz), against its own recent average, so a hit stands out at any volume
+    const hz = ctx.sampleRate / an.fftSize, top = Math.max(2, Math.round(140 / hz));
+    let sum = 0;
+    for (let i = 1; i <= top; i++) sum += bins![i];
+    const level = sum / top / 255;
+    // Timed in seconds, so it acts the same however fast the page draws: the average follows over ~0.6 s,
+    // a hit fades over ~0.15 s
+    const now = performance.now(), dt = last ? Math.min(0.25, (now - last) / 1000) : 0.016;
+    last = now;
+    if (avg < 0) avg = level;
+    avg += (level - avg) * (1 - Math.exp(-dt / 0.6));
+    env = Math.max(Math.min(1, Math.max(0, (level - avg) * 5)), env * Math.exp(-dt / 0.15));
+    return env;
+  };
+  meters.set(audio, meter);
+  return meter;
+}
+
+function ringSprite(colour = '#ffffff', glow = '#22d3ee'): THREE.Sprite {
   const canvas = document.createElement('canvas');
   // Drawn large, so it stays sharp close up
   canvas.width = canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
-  ctx.strokeStyle = '#ffffff';
+  ctx.strokeStyle = colour;
   ctx.lineWidth = 36;
-  ctx.shadowColor = '#22d3ee';
+  ctx.shadowColor = glow;
   ctx.shadowBlur = 64;
   ctx.beginPath();
   ctx.arc(256, 256, 176, 0, Math.PI * 2);
@@ -115,6 +190,56 @@ function ringSprite(): THREE.Sprite {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, depthTest: false }));
   sprite.renderOrder = 10;
   return sprite;
+}
+
+// The selected track's halo: a soft aurora (green → cyan → violet curtains that drift and shimmer), not a solid ring.
+// A flat square turned to face the camera every frame; drawn additively so it glows over the dots
+const AURORA_VERTEX = `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const AURORA_FRAGMENT = `
+uniform float time;
+uniform float beat;
+varying vec2 vUv;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void main() {
+  vec2 p = vUv - 0.5;
+  float r = length(p) * 2.0;           // 0 at the dot, 1 at the square's edge
+  float a = atan(p.y, p.x) / 6.2831853 + 0.5;  // 0–1 round the circle
+  // Noise sampled round a circle (so it joins up), drifting with time
+  vec2 c = vec2(cos(a * 6.2831853), sin(a * 6.2831853));
+  float n = noise(c * 1.6 + vec2(time * 0.35, time * 0.21)) * 0.6 + noise(c * 3.5 - vec2(time * 0.5, -time * 0.3)) * 0.4;
+  float rays = noise(vec2(a * 46.0, time * 0.9)) * 0.6 + noise(vec2(a * 17.0, -time * 0.6)) * 0.4;
+  float rad = 0.3 + (n - 0.5) * 0.1 + beat * 0.05;  // a wavy edge that breathes with the beat
+  float d = r - rad;
+  // Bright soft edge, a quick fade inwards, long rayed curtains outwards
+  float glow = d < 0.0 ? exp(d * 16.0) : exp(-d * 3.6) * (0.4 + 1.0 * rays);
+  glow += 0.16 * (1.0 - smoothstep(0.0, rad, r)); // a faint haze inside, so the middle isn't a dark hole
+  glow *= 0.8 + 0.8 * n + beat * 0.6;
+  glow *= smoothstep(1.0, 0.75, r);    // nothing at the square's edges
+  vec3 green = vec3(0.25, 1.0, 0.6), cyan = vec3(0.13, 0.83, 0.93), violet = vec3(0.72, 0.36, 1.0);
+  float hue = clamp(d * 3.0 + 0.45 + 0.35 * sin(a * 12.566 + time * 0.7), 0.0, 1.0);
+  vec3 col = hue < 0.5 ? mix(green, cyan, hue * 2.0) : mix(cyan, violet, hue * 2.0 - 1.0);
+  float alpha = clamp(glow, 0.0, 1.0) * 0.8;
+  gl_FragColor = vec4(col, alpha); // additive: the colour is scaled by alpha once, in the blending
+}`;
+
+function auroraRing(): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: AURORA_VERTEX, fragmentShader: AURORA_FRAGMENT, uniforms: { time: { value: 0 }, beat: { value: 0 } },
+    transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), mat);
+  mesh.renderOrder = 10;
+  return mesh;
 }
 
 const VERTEX = `
@@ -158,7 +283,17 @@ export class TrackCloud {
   private path: (string | number)[] = [];
   private trail = new THREE.Group();
   private trailMat: LineMaterial | null = null;
-  private ring = ringSprite();
+  private names = new THREE.Group(); // name labels on the selected track and the ones it's connected to
+  private showNames = loadLabels();
+  private ring = auroraRing();
+  private hoverRing = ringSprite('#f0abfc', '#e879f9'); // the track under the pointer, or under it in the page's list
+  private hoverId: string | number | null = null;
+  private listHover: { t: CloudTrack; p: THREE.Vector3 } | null = null; // shown from the page's list: its tip follows the dot
+  private onHover?: (t: CloudTrack | null) => void;
+  private beat: (() => number) | null = null;
+  private baseSize: Float32Array | null = null;
+  private index = new Map<string | number, number>();
+  private playIndex = -1;
   private tip: HTMLDivElement;
   private raycaster = new THREE.Raycaster();
   private shown: { t: CloudTrack; p: THREE.Vector3 }[] = [];
@@ -181,9 +316,10 @@ export class TrackCloud {
   private spinButton!: HTMLButtonElement;
   hidden = 0; // tracks left out because their key or BPM isn't known
 
-  constructor(private box: HTMLElement, opts: { onSelect?: (t: CloudTrack | null, matches: CloudMatch[], fresh: boolean) => void; onDouble?: (t: CloudTrack) => void } = {}) {
+  constructor(private box: HTMLElement, opts: { onSelect?: (t: CloudTrack | null, matches: CloudMatch[], fresh: boolean) => void; onDouble?: (t: CloudTrack) => void; onHover?: (t: CloudTrack | null) => void } = {}) {
     this.onSelect = opts.onSelect;
     this.onDouble = opts.onDouble;
+    this.onHover = opts.onHover;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(0x000000, 0);
@@ -213,14 +349,22 @@ export class TrackCloud {
 
     this.ring.visible = false;
     this.scene.add(this.ring);
+    this.hoverRing.visible = false;
+    this.hoverRing.renderOrder = 11;
+    this.hoverRing.scale.set(0.85, 0.85, 1);
+    this.scene.add(this.hoverRing);
+    // A group's own order decides when its contents are drawn (three r159+), so these draw over the dots
+    this.trail.renderOrder = 8;
+    this.names.renderOrder = 9;
     this.scene.add(this.trail);
+    this.scene.add(this.names);
     this.addGuides();
 
     const el = this.renderer.domElement;
     el.addEventListener('pointermove', this.onMove);
     el.addEventListener('pointerdown', this.onDown);
     el.addEventListener('pointerup', this.onUp);
-    el.addEventListener('pointerleave', this.hideTip);
+    el.addEventListener('pointerleave', this.onLeave);
     el.addEventListener('dblclick', this.onDblClick);
     // Keys once the cloud has been clicked: ← → turn a segment, T top, S side, A angled
     el.tabIndex = 0;
@@ -303,6 +447,22 @@ export class TrackCloud {
     bar.appendChild(gap2);
     // A slow spin, and the cloud on its own filling the screen
     this.spinButton = button('⟳ Spin', 'Spin slowly round (again to stop)', () => this.toggleSpin());
+    // Names on the selected track and every track it's connected to
+    const tick = document.createElement('label');
+    tick.title = 'Show the names of the selected track and every track it is connected to';
+    Object.assign(tick.style, {
+      display: 'flex', alignItems: 'center', gap: '5px', padding: '4px 9px', borderRadius: '6px', cursor: 'pointer',
+      border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(0,0,0,0.6)', color: '#d1d5db', lineHeight: '1.2',
+    });
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = this.showNames;
+    box.style.margin = '0';
+    box.style.accentColor = '#22d3ee';
+    box.addEventListener('click', (e) => e.stopPropagation());
+    box.addEventListener('change', () => this.setLabels(box.checked));
+    tick.append(box, document.createTextNode('Labels'));
+    bar.appendChild(tick);
     if (document.fullscreenEnabled) {
       this.fullButton = button('⛶', 'Full screen (Esc to come back)', () => this.toggleFullscreen());
       document.addEventListener('fullscreenchange', this.onFullscreen);
@@ -315,7 +475,48 @@ export class TrackCloud {
   setPlaying(id: string | number | null) {
     const changed = id !== this.playingId;
     this.playingId = id;
+    this.placePlaying();
     if (changed && this.controls.autoRotate) this.spinCentre();
+  }
+
+  /** A function giving the beat's strength now (0–1), e.g. beatMeter(audio): the playing track's dot swells with it. */
+  setBeat(level: (() => number) | null) {
+    this.beat = level;
+  }
+
+  // Which dot is playing (its size is driven by the beat); the one before goes back to its own size
+  private placePlaying() {
+    const size = this.points?.geometry.getAttribute('size') as THREE.BufferAttribute | undefined;
+    if (size && this.baseSize && this.playIndex >= 0 && this.playIndex < this.baseSize.length) {
+      (size.array as Float32Array)[this.playIndex] = this.baseSize[this.playIndex];
+      size.needsUpdate = true;
+    }
+    this.playIndex = this.playingId == null ? -1 : this.index.get(this.playingId) ?? -1;
+  }
+
+  /** Marks a track as if the pointer were on it (from the page's list); null clears it. Doesn't call onHover. */
+  highlight(id: string | number | null) {
+    const hit = id == null ? null : this.shown.find((s) => s.t.id === id) ?? null;
+    this.listHover = hit;
+    this.showHover(hit);
+    if (!hit) this.hideTip();
+  }
+
+  private showHover(hit: { t: CloudTrack; p: THREE.Vector3 } | null) {
+    this.hoverId = hit ? hit.t.id : null;
+    this.hoverRing.visible = !!hit;
+    if (hit) this.hoverRing.position.copy(hit.p);
+  }
+
+  private tipText(t: CloudTrack) {
+    return `${t.artist ? `${t.artist} - ` : ''}${t.title} · ${t.bpm ? Math.round(t.bpm) : '?'} BPM · ${t.camelot ?? '?'}${t.energy ? ` · E${t.energy}` : ''}`;
+  }
+
+  private placeTip(x: number, y: number) {
+    const r = this.box.getBoundingClientRect();
+    this.tip.style.display = 'block';
+    this.tip.style.left = `${Math.max(4, Math.min(x + 14, r.width - this.tip.offsetWidth - 4))}px`;
+    this.tip.style.top = `${Math.max(4, y - 34)}px`;
   }
 
   private spinCentre() {
@@ -332,6 +533,13 @@ export class TrackCloud {
     this.controls.autoRotateSpeed = 0.6;
     this.spinButton.style.color = on ? '#22d3ee' : '#d1d5db';
     this.spinButton.style.borderColor = on ? 'rgba(34,211,238,0.6)' : 'rgba(255,255,255,0.18)';
+  }
+
+  /** Name labels on the selected track and the tracks it's connected to (remembered). */
+  setLabels(on: boolean) {
+    this.showNames = on;
+    try { localStorage.setItem(LABELS_KEY, on ? '1' : '0'); } catch { /* not kept */ }
+    if (this.selectedId != null) this.select(this.selectedId, false);
   }
 
   toggleFullscreen() {
@@ -422,6 +630,7 @@ export class TrackCloud {
     const n = this.shown.length;
     const pos = new Float32Array(n * 3), tint = new Float32Array(n * 3), size = new Float32Array(n), alpha = new Float32Array(n);
     const c = new THREE.Color();
+    this.index = new Map(this.shown.map((s, i) => [s.t.id, i]));
     this.shown.forEach(({ t, p }, i) => {
       p.toArray(pos, i * 3);
       c.set(ENERGY_COLOURS[t.energy ?? 0] ?? ENERGY_COLOURS[0]).toArray(tint, i * 3);
@@ -434,6 +643,10 @@ export class TrackCloud {
     g.setAttribute('tint', new THREE.BufferAttribute(tint, 3));
     g.setAttribute('size', new THREE.BufferAttribute(size, 1));
     g.setAttribute('alpha', new THREE.BufferAttribute(alpha, 1));
+    this.baseSize = size.slice();
+    this.playIndex = -1;
+    this.placePlaying();
+    this.highlight(null);
     const m = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: { scale: { value: 1 } }, transparent: true, depthWrite: false });
     this.points = new THREE.Points(g, m);
     this.scene.add(this.points);
@@ -485,6 +698,7 @@ export class TrackCloud {
     this.selectedId = id;
     const hit = id == null ? null : this.shown.find((s) => s.t.id === id) ?? null;
     if (this.lines) { this.scene.remove(this.lines); this.lines.geometry.dispose(); (this.lines.material as THREE.Material).dispose(); this.lines = null; }
+    clearGroup(this.names);
     const alpha = this.points?.geometry.getAttribute('alpha') as THREE.BufferAttribute | undefined;
     if (!hit) {
       this.ring.visible = false;
@@ -502,11 +716,21 @@ export class TrackCloud {
     // Lines to the 40 best: cyan for easy mixes, amber for a tempo nudge
     const pts: number[] = [], cols: number[] = [];
     const cyan = new THREE.Color('#22d3ee'), amber = new THREE.Color('#fcd34d');
+    const name = (t: CloudTrack) => { const s = `${t.artist ? `${t.artist} - ` : ''}${t.title}`; return s.length > 48 ? `${s.slice(0, 46)}…` : s; };
+    const tag = (t: CloudTrack, p: THREE.Vector3, colour: string, height: number) => {
+      const l = label(name(t), colour, height, true, true);
+      (l.material as THREE.SpriteMaterial).sizeAttenuation = false; // the same size on screen at any zoom, so it can be read
+      l.center.set(0.5, -0.35); // sits just above its dot
+      l.position.copy(p);
+      this.names.add(l);
+    };
+    if (this.showNames) tag(hit.t, hit.p, '#ffffff', 0.034); // first, so it wins when names would overlap
     for (const m of found.filter((x) => !x.used).slice(0, 40)) {
       const p = this.shown.find((s) => s.t.id === m.track.id)!.p;
       const c = m.tone === 'easy' ? cyan : amber;
       pts.push(...hit.p.toArray(), ...p.toArray());
       cols.push(c.r, c.g, c.b, c.r, c.g, c.b);
+      if (this.showNames) tag(m.track, p, m.tone === 'easy' ? '#67e8f9' : '#fcd34d', 0.024);
     }
     if (pts.length) {
       const g = new THREE.BufferGeometry();
@@ -526,14 +750,7 @@ export class TrackCloud {
    * brightening towards the end, so you can see where it's heading in key, BPM and energy. [] clears it. */
   setPath(ids: (string | number)[]) {
     this.path = ids.slice();
-    for (const o of [...this.trail.children]) {
-      this.trail.remove(o);
-      const m = o as THREE.Line | THREE.Sprite;
-      m.geometry?.dispose();
-      const mat = m.material as THREE.SpriteMaterial;
-      mat.map?.dispose();
-      mat.dispose();
-    }
+    clearGroup(this.trail);
     const at = new Map(this.shown.map((s) => [s.t.id, s.p]));
     const stops = this.path.map((id, i) => ({ n: i + 1, p: at.get(id) })).filter((s): s is { n: number; p: THREE.Vector3 } => !!s.p);
     if (stops.length > 1) {
@@ -590,16 +807,21 @@ export class TrackCloud {
     if (e.buttons) return this.hideTip();
     const hit = this.hitAt(e);
     this.renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
+    this.listHover = null;
+    if ((hit ? hit.t.id : null) !== this.hoverId) {
+      this.showHover(hit);
+      this.onHover?.(hit ? hit.t : null);
+    }
     if (!hit) return this.hideTip();
-    const { t } = hit;
     const r = this.box.getBoundingClientRect();
-    this.tip.textContent = `${t.artist ? `${t.artist} - ` : ''}${t.title} · ${t.bpm ? Math.round(t.bpm) : '?'} BPM · ${t.camelot ?? '?'}${t.energy ? ` · E${t.energy}` : ''}`;
-    this.tip.style.display = 'block';
-    const x = Math.min(e.clientX - r.left + 14, r.width - this.tip.offsetWidth - 4);
-    this.tip.style.left = `${Math.max(4, x)}px`;
-    this.tip.style.top = `${Math.max(4, e.clientY - r.top - 34)}px`;
+    this.tip.textContent = this.tipText(hit.t);
+    this.placeTip(e.clientX - r.left, e.clientY - r.top);
   };
   private hideTip = () => { this.tip.style.display = 'none'; };
+  private onLeave = () => {
+    this.hideTip();
+    if (this.hoverId != null && !this.listHover) { this.showHover(null); this.onHover?.(null); }
+  };
   private onDown = (e: PointerEvent) => { this.down = { x: e.clientX, y: e.clientY }; this.renderer.domElement.focus({ preventScroll: true }); };
   private onUp = (e: PointerEvent) => {
     // A click, not the end of a drag
@@ -653,13 +875,52 @@ export class TrackCloud {
       this.camera.position.copy(this.controls.target).add(new THREE.Vector3().setFromSpherical(sph));
       if (k === 1) this.turn = null;
     }
+    if (this.names.children.length) this.declutter();
+    // The playing track's dot swells with the beat (a little bigger than the rest even between beats)
+    const hit = this.beat && this.playIndex >= 0 ? this.beat() : 0;
+    const size = this.points?.geometry.getAttribute('size') as THREE.BufferAttribute | undefined;
+    if (size && this.baseSize && this.playIndex >= 0 && this.playIndex < this.baseSize.length) {
+      (size.array as Float32Array)[this.playIndex] = this.baseSize[this.playIndex] * (1.4 + hit * 1.6);
+      size.needsUpdate = true;
+    }
     if (this.ring.visible) {
-      const s = 1.1 + Math.sin(performance.now() / 300) * 0.12;
+      // The aurora drifts all the time, and swells on the beat when the selected track is the one playing
+      const onBeat = this.selectedId != null && this.selectedId === this.playingId && this.beat ? hit : 0;
+      this.ring.material.uniforms.time.value = performance.now() / 1000;
+      this.ring.material.uniforms.beat.value = onBeat;
+      const s = 1.1 + onBeat * 0.3 + Math.sin(performance.now() / 900) * 0.04;
       this.ring.scale.set(s, s, 1);
+      this.ring.quaternion.copy(this.camera.quaternion); // always faces you
+    }
+    // A track pointed at in the page's list: its name follows the dot as the view moves
+    if (this.listHover) {
+      const v = this.listHover.p.clone().project(this.camera);
+      if (v.z < 1) {
+        this.tip.textContent = this.tipText(this.listHover.t);
+        this.placeTip(((v.x + 1) / 2) * this.box.clientWidth, ((1 - v.y) / 2) * this.box.clientHeight);
+      } else this.hideTip();
     }
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
   };
+
+  // Name labels that would overlap one already shown are hidden (the selected track first, then the best matches),
+  // so close together they don't turn into a smudge; zooming in spreads them out and more appear
+  private declutter() {
+    const w = this.box.clientWidth, h = this.box.clientHeight;
+    const k = h / (2 * Math.tan((this.camera.fov * Math.PI) / 360)); // screen pixels per unit of a fixed-size sprite
+    const placed: number[][] = [];
+    const v = new THREE.Vector3();
+    for (const o of this.names.children as THREE.Sprite[]) {
+      v.copy(o.position).project(this.camera);
+      if (v.z > 1) { o.visible = false; continue; } // behind the camera
+      const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h;
+      const W = o.scale.x * k * 0.92, H = o.scale.y * k; // the text, not the canvas's side padding
+      const r = [x - W / 2 - 3, y - 1.25 * H, x + W / 2 + 3, y - 0.45 * H];
+      o.visible = !placed.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
+      if (o.visible) placed.push(r);
+    }
+  }
 
   dispose() {
     cancelAnimationFrame(this.frame);

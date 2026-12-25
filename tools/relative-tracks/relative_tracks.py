@@ -420,6 +420,31 @@ def in_folder(path: str, folder: str) -> bool:
     return p == f or p.startswith(f.rstrip(os.sep) + os.sep)
 
 
+def folder_off(folder: str, s: dict) -> bool:
+    """A folder whose tick box is off: its tracks stay analysed but are left out everywhere."""
+    return any(os.path.normcase(f) == os.path.normcase(folder) for f in s.get("off", []))
+
+
+def shown_folders(s: dict | None = None) -> list:
+    s = s or settings()
+    return [f for f in s["folders"] if not folder_off(f, s)]
+
+
+def set_folder_on(folder: str, on: bool):
+    """The tick box beside a folder: off leaves its tracks out of the collection, cloud and suggestions (nothing is deleted)."""
+    s = settings()
+    if not any(os.path.normcase(f) == os.path.normcase(folder) for f in s["folders"]):
+        raise ValueError("That folder isn't in the collection")
+    off = [f for f in s.get("off", []) if os.path.normcase(f) != os.path.normcase(folder)]
+    if not on:
+        off.append(folder)
+    if all(any(os.path.normcase(f) == os.path.normcase(o) for o in off) for f in s["folders"]):
+        raise ValueError("Keep at least one folder ticked")
+    s["off"] = off
+    save_settings(s)
+    return collection_list()
+
+
 def browse_folder(title="Choose a music folder for Relative Tracks", start=None):
     """The Windows "Select folder" dialog, in front of the app window; "" if cancelled."""
     import tkinter
@@ -442,6 +467,9 @@ def remove_folder(folder: str):
     s["folders"] = [f for f in s["folders"] if os.path.normcase(f) != os.path.normcase(folder)]
     if not s["folders"]:
         raise ValueError("Keep at least one folder")
+    s["off"] = [f for f in s.get("off", []) if os.path.normcase(f) != os.path.normcase(folder)]
+    if not shown_folders(s):
+        s["off"] = []
     if os.path.normcase(s["folder"]) == os.path.normcase(folder):
         s["folder"] = s["folders"][0]
     save_settings(s)
@@ -637,6 +665,7 @@ def start_scan(folder: str):
         s["folder"] = folder
         if not any(os.path.normcase(f) == os.path.normcase(folder) for f in s["folders"]):
             s["folders"].append(folder)
+        s["off"] = [f for f in s.get("off", []) if os.path.normcase(f) != os.path.normcase(folder)]  # analysing it ticks it
         save_settings(s)
         scan.update(running=True, stop=False, done=0, total=0)
         threading.Thread(target=run_scan, args=(folder,), daemon=True).start()
@@ -820,8 +849,10 @@ def collection_list():
                 continue
             if not r.get("is_mix"):
                 counts[home] += 1
+            if folder_off(home, s):  # counted, but left out
+                continue
             tracks.append({k: v for k, v in with_sources(p, r).items() if k not in ("size", "mtime")} | {"file": os.path.relpath(p, home)})
-    return {"folder": s["folder"], "folders": [{"folder": f, "tracks": counts[f]} for f in folders],
+    return {"folder": s["folder"], "folders": [{"folder": f, "tracks": counts[f], "on": not folder_off(f, s)} for f in folders],
             "scan": scan_status(), "tracks": tracks, "sources": sources_status()}
 
 
@@ -946,6 +977,8 @@ class Handler(BaseHTTPRequestHandler):
             return copy_status()
         if path == "/api/collection/browse":
             return browse_folder()
+        if path == "/api/collection/folder_on":
+            return set_folder_on((body or {}).get("folder", ""), bool((body or {}).get("on")))
         if path == "/api/collection/remove_folder":
             return remove_folder((body or {}).get("folder", ""))
         if path == "/api/collection/scan":
@@ -1313,9 +1346,12 @@ def analyse_tracks(tracks):
     """tracks: [(artist, title, path)] in playing order."""
     with collection_lock:
         merged = {path_key(p): with_sources(p, r) for p, r in collection["tracks"].items() if not r.get("is_mix") and not r.get("error")}
+        # Fillers and swaps only from the ticked folders
+        shown = shown_folders()
+        offered = {path_key(p) for p in collection["tracks"] if any(in_folder(p, f) for f in shown)}
     items = [track_facts(p, a, t, merged) for a, t, p in tracks]
     used = {path_key(p) for _, _, p in tracks}
-    pool = [r for k, r in merged.items() if k not in used and r.get("bpm") and r.get("camelot")]
+    pool = [r for k, r in merged.items() if k not in used and k in offered and r.get("bpm") and r.get("camelot")]
 
     def brief(r, score=None):
         return {"id": r.get("id"), "artist": r.get("artist"), "title": r.get("title"), "bpm": r.get("bpm"),

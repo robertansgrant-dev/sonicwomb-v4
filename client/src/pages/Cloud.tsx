@@ -6,7 +6,7 @@ import { playerPadding } from '../utils/layout';
 import { useLetteringWidth } from '../utils/lettering';
 import { analyseTrack, mixSuggestions, previewUrl, type ExploreTrack, type TrackAnalysis } from '../utils/explore';
 import { Heart, useLoved } from '../utils/loved';
-import { ENERGY_COLOURS, TrackCloud, type CloudMatch, type CloudTrack } from '../utils/trackCloud';
+import { ENERGY_COLOURS, TrackCloud, beatMeter, type CloudMatch, type CloudTrack } from '../utils/trackCloud';
 import PreviewSeek from '../components/PreviewSeek';
 
 const AUTOPLAY = 'sw-cloud-autoplay';
@@ -34,7 +34,10 @@ export default function Cloud({ currentMix }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const cloud = useRef<TrackCloud | null>(null);
   const byId = useRef(new Map<number, ExploreTrack>());
-  const audio = useMemo(() => new Audio(), []);
+  // CORS (Deezer's preview server allows it), so the beat can be read for the playing dot
+  const audio = useMemo(() => { const a = new Audio(); a.crossOrigin = 'anonymous'; return a; }, []);
+  // The track under the pointer in the cloud: its row lights up in the list (and pointing at a row lights its dot)
+  const [hoverId, setHoverId] = useState<number | null>(null);
   const playClick = useRef(0);
   // Autoplay: a newly picked track starts playing straight away (remembered in this browser)
   const [autoplay, setAutoplay] = useState(() => { try { return localStorage.getItem(AUTOPLAY) === '1'; } catch { return false; } });
@@ -43,6 +46,9 @@ export default function Cloud({ currentMix }: Props) {
   const playingRef = useRef<number | null>(null);
   autoplayRef.current = autoplay;
   playingRef.current = playingId;
+  useEffect(() => {
+    if (hoverId != null) document.querySelector(`[data-cloudrow="${hoverId}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [hoverId]);
   // Spin turns round the playing track
   useEffect(() => { cloud.current?.setPlaying(playingId); }, [playingId]);
   // Radio: when a track ends, play a random one that mixes with it (not one of the last 30)
@@ -74,8 +80,10 @@ export default function Cloud({ currentMix }: Props) {
         if (track && fresh && autoplayRef.current && playingRef.current !== track.id) playRef.current(track);
       },
       onDouble: (t) => { const track = byId.current.get(Number(t.id)); if (track && playingRef.current !== track.id) playRef.current(track); },
+      onHover: (t) => setHoverId(t ? Number(t.id) : null),
     });
     cloud.current = c;
+    c.setBeat(beatMeter(audio));
     const onOtherPlay = (e: Event) => { if (e.target !== audio) { audio.pause(); setPlayingId(null); } };
     const onEnded = () => { if (radioRef.current) radioNextRef.current(); else setPlayingId(null); };
     document.addEventListener('play', onOtherPlay, true);
@@ -311,7 +319,9 @@ export default function Cloud({ currentMix }: Props) {
                   <ul className="mt-1 flex-1 min-h-0 overflow-y-auto max-h-64 lg:max-h-none pr-1 text-xs">
                     {[...easy, ...nudge].map((m) => (
                       <li key={m.track.id}>
-                        <button type="button" onClick={() => cloud.current?.select(m.track.id)} className="w-full text-left py-1 px-1.5 rounded hover:bg-white/10 flex gap-2">
+                        <button type="button" onClick={() => cloud.current?.select(m.track.id)} data-cloudrow={m.track.id}
+                          onMouseEnter={() => cloud.current?.highlight(m.track.id)} onMouseLeave={() => cloud.current?.highlight(null)}
+                          className={`w-full text-left py-1 px-1.5 rounded hover:bg-white/10 flex gap-2 ${hoverId === m.track.id ? 'bg-fuchsia-500/20 ring-1 ring-fuchsia-300/60' : ''}`}>
                           <span className={m.tone === 'easy' ? 'text-cyan-300' : 'text-amber-300'}>{m.track.camelot}</span>
                           <span className="min-w-0 flex-1 truncate"><span className="text-white">{m.track.artist}</span>{m.track.artist && <span className="text-gray-500"> - </span>}<span className="text-gray-300">{m.track.title}</span></span>
                           <span className="text-gray-500 tabular-nums">{m.tempo.toFixed(1)}%</span>

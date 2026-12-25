@@ -107,6 +107,8 @@
   .folders { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; font-size: 13px; color: var(--dim); }
   .folders .chip { display: inline-flex; gap: 6px; align-items: center; background: var(--panel2); border: 1px solid #2f2f44; border-radius: 999px; padding: 3px 6px 3px 10px; color: var(--text); }
   .folders .chip button { padding: 0 6px; font-size: 12px; }
+  .folders .chip input { margin: 0; accent-color: var(--cyan); cursor: pointer; }
+  .folders .chip.off { opacity: .5; }
   .pmark { color: var(--cyan); font-weight: 700; margin-right: 4px; }
   .was-played { opacity: .62; }
   .pl-group { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 8px 6px 2px; }
@@ -140,6 +142,7 @@
   #cloudSide ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; }
   #cloudSide li button { width: 100%; text-align: left; display: flex; gap: 8px; border: 0; background: none; padding: 4px 6px; border-radius: 6px; font-size: 13px; }
   #cloudSide li button:hover { background: var(--panel2); }
+  #cloudSide li button.hl { background: rgba(217,70,239,.2); box-shadow: inset 0 0 0 1px rgba(240,171,252,.6); }
   #cloudSide .k { width: 30px; flex-shrink: 0; }
   #cloudSide .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @media (max-width: 800px) { .cloud-wrap { flex-direction: column; } #cloudSide { width: auto; height: auto; } #cloudSide ul { max-height: 260px; } }
@@ -1518,7 +1521,25 @@ function showTab(name) {
 }
 
 // ---- Cloud: your collection in 3D (key round the circle, BPM out from the middle, energy up)
-let cloud = null, cloudPick = null, cloudShown = -1;
+let cloud = null, cloudPick = null, cloudShown = -1, cloudBeat = null, cloudHover = null;
+// The track under the pointer in the cloud lights up in the side panel's list (and pointing at a row lights its dot)
+function markCloudHover(scroll) {
+  for (const b of document.querySelectorAll('#cloudSide li [data-cloudpick]')) {
+    const on = b.dataset.cloudpick === cloudHover;
+    b.classList.toggle('hl', on);
+    if (on && scroll) b.scrollIntoView({ block: 'nearest' });
+  }
+}
+$('cloudSide').addEventListener('mouseover', e => {
+  const b = e.target.closest('li [data-cloudpick]');
+  const id = b ? b.dataset.cloudpick : null;
+  if (id === cloudHover) return;
+  cloudHover = id;
+  markCloudHover(false);
+  const t = id && cloud?.tracks().find(x => String(x.id) === id);
+  cloud?.highlight(t ? t.id : null);
+});
+$('cloudSide').addEventListener('mouseleave', () => { if (cloudHover) { cloudHover = null; markCloudHover(false); cloud?.highlight(null); } });
 function startCloud() {
   if (!window.TrackCloud) { $('cloudSide').textContent = "The 3D view (cloud.js) didn't load."; return; }
   if (!cloud) cloud = new TrackCloud($('cloudBox'), {
@@ -1528,7 +1549,9 @@ function startCloud() {
       renderCloudSide();
     },
     onDouble: t => { if (playingId !== t.id) playUid(t.id); },
+    onHover: t => { cloudHover = t ? String(t.id) : null; markCloudHover(true); },
   });
+  if (!cloudBeat && window.cloudBeatMeter) { cloudBeat = cloudBeatMeter(audio); cloud.setBeat(cloudBeat); }
   // Redraw only when the collection or the genre has changed
   fitCloud();
   const key = `${collVersion}|${genreKey()}|${bpmRange.min}-${bpmRange.max}|${starSel ? [...starSel].sort().join() : '*'}`;
@@ -1629,6 +1652,7 @@ function renderCloudSide() {
       <span class="k" style="color:${m.tone === 'easy' ? 'var(--cyan)' : 'var(--amber)'}">${esc(m.track.camelot)}</span>
       <span class="n${pdim(m.track.id)}">${pmark(m.track.id)}${m.track.artist ? `${esc(m.track.artist)} <span style="color:var(--dim)">-</span> ` : ''}<span style="color:#c8c8d8">${esc(m.track.title)}</span></span>
       <span style="color:var(--dim)">${m.used ? `#${plNew.uids.indexOf(m.track.id) + 1} ` : ''}${m.tempo.toFixed(1)}%</span></button></li>`).join('') || '<li style="color:var(--dim)">Nothing in your collection mixes easily with it.</li>'}</ul>${trailInfo()}`);
+  markCloudHover(false);
 }
 $('cloudWhole').onclick = () => { cloud?.select(null); cloud?.overview(); };
 document.addEventListener('click', e => { if (e.target.closest('[data-cloudclear]')) cloud?.select(null); });
@@ -1716,7 +1740,8 @@ $('scan').onclick = async () => {
 };
 // ---- Folders in the collection: browse for one, see each with its count, take one out
 function showFolders(list) {
-  $('folders').innerHTML = list.length ? 'In your collection: ' + list.map(f => `<span class="chip" title="${esc(f.folder)}">${esc(f.folder)} <b>${f.tracks}</b>
+  $('folders').innerHTML = list.length ? 'In your collection: ' + list.map(f => `<span class="chip${f.on === false ? ' off' : ''}" title="${esc(f.folder)}">
+    ${list.length > 1 ? `<input type="checkbox" data-folderon="${esc(f.folder)}"${f.on === false ? '' : ' checked'} title="Ticked: its tracks are in My collection, the Cloud and suggestions. Unticked: left out (nothing is deleted)">` : ''}${esc(f.folder)} <b>${f.tracks}</b>
     ${list.length > 1 ? `<button data-rmfolder="${esc(f.folder)}" title="Stop showing this folder's tracks (nothing is deleted)">✕</button>` : ''}</span>`).join('') : '';
 }
 $('browse').onclick = async () => {
@@ -1735,6 +1760,13 @@ document.addEventListener('click', async e => {
   const f = b.dataset.rmfolder;
   if (!confirm(`Stop showing the tracks from ${f}?\n\nNothing is deleted: their analysis is kept, and adding the folder again brings them back straight away.`)) return;
   try { await api('/api/collection/remove_folder', { folder: f }); loadCollection(); } catch (err) { toast(err.message, true); }
+});
+document.addEventListener('change', async e => {
+  const box = e.target.closest('[data-folderon]');
+  if (!box) return;
+  box.disabled = true;
+  try { await api('/api/collection/folder_on', { folder: box.dataset.folderon, on: box.checked }); loadCollection(); }
+  catch (err) { box.checked = !box.checked; box.disabled = false; toast(err.message, true); }
 });
 $('stopScan').onclick = () => api('/api/collection/stop', {}).then(showScan).catch(() => {});
 
