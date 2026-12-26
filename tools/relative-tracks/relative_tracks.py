@@ -700,7 +700,7 @@ def path_key(path: str) -> str:
 
 def load_rekordbox():
     import tempfile
-    if not (REKORDBOX_DIR / "master.db").is_file():
+    if not (rekordbox_db_dir() / "master.db").is_file():
         rekordbox.update(state="missing", message="rekordbox's library wasn't found")
         return
     temp = tempfile.mkdtemp(prefix="rt_rekordbox_")
@@ -718,8 +718,8 @@ def load_rekordbox():
                 rekordbox.update(state="missing", message="pip install pyrekordbox to use rekordbox's BPM, keys and ratings")
                 return
         for name in ("master.db", "master.db-wal", "master.db-shm"):
-            if (REKORDBOX_DIR / name).is_file():
-                shutil.copy2(REKORDBOX_DIR / name, temp)
+            if (rekordbox_db_dir() / name).is_file():
+                shutil.copy2(rekordbox_db_dir() / name, temp)
         db = MasterDatabase(path=os.path.join(temp, "master.db"))
         found = {}
         groups = {}
@@ -735,6 +735,7 @@ def load_rekordbox():
                     "anlz": c.AnalysisDataPath or "", "rb_title": c.Title or "", "rb_artist": c.ArtistName or "",
                 }
             groups = read_my_tags(db, by_id, found)
+            read_cues(db, by_id, found)
         finally:
             engine = db.session.get_bind() if db.session is not None else None
             db.close()
@@ -747,6 +748,22 @@ def load_rekordbox():
         rekordbox.update(state="error", message=(str(e).splitlines() or [type(e).__name__])[0][:150])
     finally:
         shutil.rmtree(temp, ignore_errors=True)
+
+
+def read_cues(db, by_id: dict, found: dict):
+    """rekordbox's memory cues and hot cues onto each track's "cues": {id, ms, kind (0 = memory cue), name}."""
+    try:
+        from pyrekordbox.masterdb import DjmdCue
+        rows = db.query(DjmdCue).all()
+    except Exception:
+        return
+    for c in rows:
+        k = by_id.get(str(c.ContentID))
+        if k is None or c.InMsec is None or (c.OutMsec or -1) > 0:  # loops left out
+            continue
+        found[k].setdefault("cues", []).append({"id": str(c.ID), "ms": int(c.InMsec), "kind": int(c.Kind or 0), "name": c.Comment or ""})
+    for r in found.values():
+        r.setdefault("cues", []).sort(key=lambda q: q["ms"])
 
 
 def read_my_tags(db, by_id: dict, found: dict) -> dict:
@@ -836,7 +853,8 @@ def track_structure(track_id: int) -> dict:
            # every beat's time, and which beat of its bar it is (1 = the downbeat), for bar lines when zoomed in
            "beats": [round(t, 3) for t in times], "beat_in_bar": [int(n) for n in beat_nums],
            "detail": "", "detail_rate": 150,
-           "artist": rec.get("artist") or rb.get("rb_artist", ""), "title": rec.get("title") or rb.get("rb_title", "")}
+           "artist": rec.get("artist") or rb.get("rb_artist", ""), "title": rec.get("title") or rb.get("rb_title", ""),
+           "cues": rb.get("cues", [])}  # rekordbox's memory cues + hot cues
     pssi = None
     if ext_file.is_file():
         try:
@@ -1310,6 +1328,8 @@ class Handler(BaseHTTPRequestHandler):
             return analyse_ids((body or {}).get("ids", []))
         if path == "/api/rekordbox/playlists":
             return rekordbox_playlists()
+        if path == "/api/rekordbox/cues":
+            return save_cues((body or {}).get("changes", []))
         if path == "/api/rekordbox/save_playlist":
             return save_playlist((body or {}).get("name", ""), (body or {}).get("ids", []), (body or {}).get("folder"))
         if path == "/api/wantlists":
@@ -1712,6 +1732,13 @@ def open_master(folder):
         from pyrekordbox import MasterDatabase
     except ImportError:
         from pyrekordbox import Rekordbox6Database as MasterDatabase
+    if os.environ.get("RT_REKORDBOX_DIR"):
+        # testing against a copy: rekordbox being open doesn't matter (pyrekordbox would refuse to save otherwise)
+        try:
+            import pyrekordbox.masterdb.database as pdb
+            pdb.get_rekordbox_pid = lambda *a, **k: 0
+        except Exception:
+            pass
     return MasterDatabase(path=os.path.join(str(folder), "master.db"))
 
 
@@ -1893,6 +1920,85 @@ def save_playlist(name: str, ids: list, folder_id=None):
     for old in sorted(BACKUP_DIR.iterdir())[:-20]:
         shutil.rmtree(old, ignore_errors=True)
     return {"name": final, "folder": parent_name, "tracks": saved, "missing": missing, "backup": str(backup)}
+
+
+def save_cues(changes: list):
+    """Markers -> rekordbox memory cues. changes: [{id: collection id, add: [{ms, name}], remove: [cue id],
+    rename: {cue id: name}}]. Only with rekordbox closed; backs the database up first; only touches memory cues
+    (Kind 0) of these tracks; reads them back to check; then re-reads the library."""
+    folder = rekordbox_db_dir()
+    if not (folder / "master.db").is_file():
+        raise ValueError("rekordbox's library wasn't found")
+    if not os.environ.get("RT_REKORDBOX_DIR") and rekordbox_running():
+        raise ValueError("Close rekordbox first, then press Save again (rekordbox would overwrite the markers)")
+    jobs = []
+    for ch in changes or []:
+        path = collection_path(int(str(ch.get("id", "0")).lstrip("c") or 0))
+        if path:
+            jobs.append((path, ch))
+    if not jobs:
+        raise ValueError("Nothing to save")
+    stamp = time.strftime("%Y-%m-%d %H-%M-%S")
+    backup = BACKUP_DIR / stamp
+    backup.mkdir(parents=True, exist_ok=True)
+    for n in ("master.db", "master.db-wal", "master.db-shm"):
+        if (folder / n).is_file():
+            shutil.copy2(folder / n, backup / n)
+    import datetime
+    import uuid
+    from pyrekordbox.masterdb import DjmdCue
+    db = open_master(folder)
+    expect, missing, added, removed, renamed = {}, [], 0, 0, 0
+    try:
+        contents = {path_key(c.FolderPath or ""): c for c in db.get_content().all()}
+        now = datetime.datetime.now()
+        for path, ch in jobs:
+            c = contents.get(path_key(path))
+            if c is None:
+                missing.append(Path(path).name)
+                continue
+            mine = {str(q.ID): q for q in db.query(DjmdCue).filter(DjmdCue.ContentID == str(c.ID)).all()}
+            for cid in ch.get("remove") or []:
+                q = mine.get(str(cid))
+                if q is not None and int(q.Kind or 0) == 0:
+                    db.delete(q)
+                    mine.pop(str(cid))
+                    removed += 1
+            for cid, name in (ch.get("rename") or {}).items():
+                q = mine.get(str(cid))
+                if q is not None and int(q.Kind or 0) == 0:
+                    q.Comment = str(name)[:255] or None
+                    q.updated_at = now
+                    renamed += 1
+            for m in ch.get("add") or []:
+                ms = max(0, int(round(float(m.get("ms", 0)))))
+                q = DjmdCue(ID=str(db.generate_unused_id(DjmdCue, is_28_bit=False)), ContentID=str(c.ID),
+                            InMsec=ms, InFrame=int(ms * 150 // 1000), InMpegFrame=0, InMpegAbs=0,
+                            OutMsec=-1, OutFrame=0, OutMpegFrame=0, OutMpegAbs=0, Kind=0, Color=-1,
+                            Comment=(str(m.get("name") or "")[:255] or None),
+                            ContentUUID=c.UUID, UUID=str(uuid.uuid4()),
+                            rb_data_status=0, rb_local_data_status=0, rb_local_deleted=0, rb_local_synced=0,
+                            created_at=now, updated_at=now)
+                db.add(q)
+                mine[q.ID] = q
+                added += 1
+            expect[str(c.ID)] = sorted((int(q.InMsec), q.Comment or "") for q in mine.values() if int(q.Kind or 0) == 0)
+        db.commit()
+    finally:
+        close_master(db)
+    # Check: read the memory cues back from the database on disk
+    check = open_master(folder)
+    try:
+        for cid, want in expect.items():
+            got = sorted((int(q.InMsec), q.Comment or "") for q in check.query(DjmdCue).filter(DjmdCue.ContentID == cid).all() if int(q.Kind or 0) == 0)
+            if got != want:
+                raise ValueError(f"Saved, but reading the markers back didn't match. The backup is in {backup}")
+    finally:
+        close_master(check)
+    for old in sorted(BACKUP_DIR.iterdir())[:-20]:
+        shutil.rmtree(old, ignore_errors=True)
+    load_rekordbox()  # so the page shows what rekordbox now has
+    return {"added": added, "removed": removed, "renamed": renamed, "tracks": len(expect), "missing": missing, "backup": str(backup)}
 
 
 def save_session(date: str, lines: list):

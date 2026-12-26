@@ -161,6 +161,16 @@
   #stTime { min-width: 92px; text-align: center; font-size: 13px; }
   #stNow { margin-left: auto; font-size: 13px; font-weight: 700; }
   #stLanes { margin: 10px 0 4px; }
+  #stMarkers { margin: 10px 0 4px; }
+  .mk-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; margin-bottom: 6px; }
+  .mk-head .save { background: #3b2a12; border-color: var(--amber); color: #fde68a; font-weight: 700; }
+  .mk-row { display: flex; gap: 10px; align-items: center; font-size: 13px; padding: 4px 8px; border: 1px solid #23233a; border-radius: 8px; margin-bottom: 4px; background: #0f0f1b; }
+  .mk-row i { width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 9px solid var(--c); flex: none; }
+  .mk-row input { flex: 1; min-width: 0; padding: 3px 8px; font-size: 13px; }
+  .mk-row .st { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid #3a3a55; color: var(--dim); white-space: nowrap; }
+  .mk-row .st.new { border-color: var(--amber); color: #fde68a; } .mk-row .st.del { border-color: #ef4444; color: #fca5a5; }
+  .mk-row.del input { text-decoration: line-through; opacity: .5; }
+  .mk-row button { padding: 2px 9px; font-size: 12px; }
   .st-lanes-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; margin-bottom: 6px; }
   .st-snap button { padding: 2px 9px; font-size: 12px; margin-left: 3px; }
   .st-snap button.on { background: #facc15; border-color: #facc15; color: #000; }
@@ -266,6 +276,8 @@
   .row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 70px 78px 36px 52px auto; gap: 8px; align-items: center;
          background: var(--panel); border: 1px solid #1e1e2b; border-radius: 9px; padding: 5px 8px; font-size: 14px; }
   .row.playing { border-color: var(--magenta); }
+  .row.flash { animation: rt-flash 1.6s ease-out; }
+  @keyframes rt-flash { 0%, 30% { box-shadow: 0 0 0 2px var(--magenta), 0 0 22px rgba(217,70,239,.6); } 100% { box-shadow: none; } }
   .row.current { border-color: var(--cyan); }
   .row .play { position: static; width: 30px; height: 30px; background: var(--panel2); }
   #cloudSide .play { position: static; margin: 0; flex-shrink: 0; width: 44px; height: 44px; background: var(--panel2); }
@@ -485,6 +497,7 @@
         <span id="stZoom" style="font-size:12px;color:var(--dim)"></span><button id="stFit" hidden title="Show the whole track">Fit</button>
         <span id="stNow"></span>
       </div></div>
+      <div id="stMarkers"></div>
       <div id="stLanes"></div>
       <div id="stLegend"></div>
       <div id="stFacts"></div>
@@ -1758,10 +1771,11 @@ function renderStructure() {
   const t = tracks.get(stUid), d = stData;
   $('stTip').style.display = 'none'; stHover = null;
   $('stHead').innerHTML = t ? `<button class="st-play" data-play="${t.uid}" aria-label="${playingId === t.uid ? 'Stop' : 'Play'}">${playingId === t.uid ? STOP : PLAY}</button><div><div class="t">${esc(t.title)} ${fmtBadge(t)}</div><div class="a">${esc(t.artist)} · ${t.bpm ? `${t.bpm} BPM · ` : ''}<b style="color:var(--text)">${esc(t.camelot || '')}</b> ${esc(t.key || '')} ${energyBadge(t.energy)} ${tagChip(t)}</div></div>` : '';
-  if (!d) { $('stLegend').innerHTML = $('stFacts').innerHTML = $('stPhrases').innerHTML = ''; drawStructure(); return; }
+  if (!d) { $('stLegend').innerHTML = $('stFacts').innerHTML = $('stPhrases').innerHTML = ''; renderMarkers(); drawStructure(); return; }
   const kinds = [...new Set(d.phrases.map(p => p.name))];
   $('stLegend').innerHTML = kinds.map(k => `<span><i style="background:${phraseColour(k)}"></i>${esc(k)}</span>`).join('') + '<span style="margin-left:auto">rekordbox\'s phrase analysis · waveform overview · <span style="color:#ef4444">▼ needle</span>: where it\'s playing</span>';
   $('stFacts').innerHTML = stFacts(d);
+  renderMarkers();
   $('stPhrases').innerHTML = d.phrases.length ? `<table><tbody>${d.phrases.map((p, i) => `<tr data-stseek="${p.start}" data-sti="${i}"><td style="color:var(--dim)">${i + 1}</td><td class="num">${mmss(p.start)}</td><td><span class="sw" style="background:${phraseColour(p.name)}"></span>${esc(p.name)}</td><td class="num">${p.bars} bars</td><td class="num" style="color:var(--dim)">${Math.round(p.end - p.start)} s</td></tr>`).join('')}</tbody></table>` : '';
   drawStructure();
 }
@@ -1908,6 +1922,27 @@ function drawStructure() {
   const pxPerSec = (R - L) / span;
   const step = [1, 2, 5, 10, 15, 30, 60, 120].find(s => s * pxPerSec >= 70) || 300;
   for (let t = Math.ceil(v.v0 / step) * step; t <= v.v1 + 1e-6; t += step) { const tx = x(t); g.fillRect(tx, axis, 1, 5); g.fillText(t < 0 ? `-${mmss(-t)}` : mmss(t), Math.min(R - 12, Math.max(L + 12, tx)), axis + 17); }
+  // markers (rekordbox memory cues ▼ orange, hot cues ◆ green, unsaved ones yellow, ones to delete grey)
+  g.save(); g.beginPath(); g.rect(L - 8, 0, R - L + 16, H); g.clip();
+  for (const m of stMarkerList()) {
+    const t = m.ms / 1000;
+    if (t < v.v0 || t > v.v1) continue;
+    const mx = x(t), col = stMarkerColour(m), y0 = ST.stripTop + ST.stripH + 4, y1 = stSrcBottom();
+    g.strokeStyle = col; g.lineWidth = 1.5; if (m.state === 'new' || m.state === 'delete') g.setLineDash([4, 3]);
+    g.beginPath(); g.moveTo(mx, y0 + 8); g.lineTo(mx, y1); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
+    g.fillStyle = col; g.beginPath();
+    if (m.kind > 0) { g.moveTo(mx, y0 - 2); g.lineTo(mx + 6, y0 + 5); g.lineTo(mx, y0 + 12); g.lineTo(mx - 6, y0 + 5); }
+    else { g.moveTo(mx - 7, y0); g.lineTo(mx + 7, y0); g.lineTo(mx, y0 + 10); }
+    g.closePath(); g.fill();
+    const name = m.name || (m.kind > 0 ? 'hot cue' : '');
+    if (name) {
+      g.font = '600 11px system-ui, sans-serif'; g.textAlign = 'left';
+      const w = g.measureText(name).width;
+      g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(mx + 8, y0 + 1, w + 8, 15);
+      g.fillStyle = col; g.fillText(name, mx + 12, y0 + 12);
+    }
+  }
+  g.restore();
   // the needle, through every lane: what's playing in each at this moment of the mix
   if (playing != null && playing >= v.v0 && playing <= v.v1) {
     const px = x(playing);
@@ -2103,6 +2138,109 @@ function stSyncLanes() {
 }
 setInterval(stSyncLanes, 50);
 for (const ev of ['play', 'pause', 'seeked', 'seeking', 'ended', 'emptied']) audio.addEventListener(ev, stSyncLanes);
+// ---- Markers: rekordbox's memory cues for the Structure track, plus changes not yet saved (kept per track in
+// localStorage 'rt-markers' {uid: {add: [{k, ms, name}], remove: [cue id], rename: {cue id: name}}})
+function stPend(uid = stUid) { const all = store('rt-markers', {}); return all[uid] || { add: [], remove: [], rename: {} }; }
+function stSetPend(p, uid = stUid) {
+  const all = store('rt-markers', {});
+  if (!p.add.length && !p.remove.length && !Object.keys(p.rename).length) delete all[uid]; else all[uid] = p;
+  save('rt-markers', all);
+}
+function stPendCount() { let n = 0; for (const p of Object.values(store('rt-markers', {}))) n += p.add.length + p.remove.length + Object.keys(p.rename).length; return n; }
+function stMarkerList() {
+  if (!stData) return [];
+  const p = stPend(), out = [];
+  for (const c of stData.cues || []) {
+    const del = p.remove.includes(c.id), ren = p.rename[c.id];
+    out.push({ key: c.id, id: c.id, ms: c.ms, kind: c.kind, name: ren ?? c.name, state: del ? 'delete' : ren != null ? 'renamed' : 'saved' });
+  }
+  for (const a of p.add) out.push({ key: a.k, ms: a.ms, kind: 0, name: a.name, state: 'new' });
+  return out.sort((a, b) => a.ms - b.ms);
+}
+function stMarkerColour(m) { return m.state === 'delete' ? '#6b7280' : m.state === 'new' ? '#facc15' : m.kind > 0 ? '#22c55e' : '#fb923c'; }
+function stNearestBeat(t) {
+  const b = stData?.beats || [];
+  let best = t, gap = Infinity;
+  for (const x of b) { const d = Math.abs(x - t); if (d < gap) { gap = d; best = x; } else if (x > t) break; }
+  return best;
+}
+function addMarker(t) {
+  if (!stData) return;
+  t = Math.max(0, Math.min(stLength(), stNearestBeat(t)));
+  const ms = Math.round(t * 1000);
+  if (stMarkerList().some(m => m.state !== 'delete' && Math.abs(m.ms - ms) < 50)) return toast('There is already a marker there.', true);
+  const i = stPhraseAt(t), p = stPend();
+  p.add.push({ k: `n${Date.now()}${Math.random().toString(36).slice(2, 6)}`, ms, name: i >= 0 ? stData.phrases[i].name : '' });
+  stSetPend(p); renderMarkers();
+  toast(`Marker added at ${mmss(t)} (not in rekordbox until you press Save to rekordbox).`);
+}
+function deleteMarker(key) {
+  const p = stPend(), m = stMarkerList().find(m => m.key === key);
+  if (!m) return;
+  if (m.state === 'new') p.add = p.add.filter(a => a.k !== key);
+  else if (m.kind > 0) return toast('Hot cues are left as they are: change them in rekordbox.', true);
+  else if (m.state === 'delete') p.remove = p.remove.filter(id => id !== key);
+  else { p.remove.push(key); delete p.rename[key]; }
+  stSetPend(p); renderMarkers();
+}
+function renameMarker(key, name) {
+  const p = stPend(), cue = (stData.cues || []).find(c => c.id === key);
+  const a = p.add.find(a => a.k === key);
+  if (a) a.name = name;
+  else if (cue) { if (name === cue.name) delete p.rename[key]; else p.rename[key] = name; }
+  stSetPend(p); renderMarkers(true);
+}
+function stMarkerNear(px) {
+  // a marker within 6 px of this x on the canvas
+  const c = $('stCanvas'), v = stWindow(), W = c.clientWidth;
+  return stMarkerList().find(m => Math.abs(ST.L + ((m.ms / 1000 - v.v0) / (v.v1 - v.v0)) * (W - 2 * ST.L) - px) <= 6) || null;
+}
+function renderMarkers(keepFocus) {
+  const box = $('stMarkers');
+  if (!stData) { box.innerHTML = ''; return; }
+  if (keepFocus && box.contains(document.activeElement)) { drawStructure(); stMarkerHead(); return; }
+  const list = stMarkerList();
+  box.innerHTML = `<div class="mk-head" id="mkHead"></div>` + list.map(m => {
+    const t = m.ms / 1000, bar = stBarAt(t);
+    const st = m.state === 'new' ? '<span class="st new">new</span>' : m.state === 'delete' ? '<span class="st del">to delete</span>' : m.state === 'renamed' ? '<span class="st new">renamed</span>' : `<span class="st">${m.kind > 0 ? 'hot cue' : 'in rekordbox'}</span>`;
+    return `<div class="mk-row${m.state === 'delete' ? ' del' : ''}"><i style="--c:${stMarkerColour(m)}"></i>
+      <span class="num" style="min-width:64px">${mmss(t)}.${String(Math.floor((m.ms % 1000) / 100))}</span><span class="num" style="color:var(--dim);min-width:58px">${bar ? `bar ${bar}` : ''}</span>
+      <input type="text" data-mkname="${esc(m.key)}" value="${esc(m.name)}" placeholder="${m.kind > 0 ? 'hot cue' : 'name (optional)'}" ${m.kind > 0 || m.state === 'delete' ? 'disabled' : ''} maxlength="120">
+      ${st}<button data-mkplay="${t}" title="Play from here">▶</button>
+      <button data-mkdel="${esc(m.key)}" title="${m.state === 'delete' ? 'Keep it' : m.kind > 0 ? 'Hot cues are changed in rekordbox' : 'Delete it'}" ${m.kind > 0 ? 'disabled' : ''}>${m.state === 'delete' ? '↺' : '✕'}</button></div>`;
+  }).join('');
+  stMarkerHead();
+  drawStructure();
+}
+function stMarkerHead() {
+  const h = $('mkHead'); if (!h) return;
+  const here = stPend(), n = here.add.length + here.remove.length + Object.keys(here.rename).length, all = stPendCount();
+  h.innerHTML = `<b>Markers</b> <span class="help" style="margin:0">saved to rekordbox as memory cues · right-click the waveform or press M to add one at the needle (snapped to the nearest beat)</span>
+    <button data-mkadd title="Add a marker where the needle is (M)">+ Marker at the needle</button>
+    <span style="margin-left:auto"></span>${all ? `<span style="color:#fde68a">${n} unsaved change${n === 1 ? '' : 's'} here${all > n ? ` · ${all - n} on other tracks` : ''}</span>
+    <button class="save" data-mksave title="Writes them into rekordbox's library (rekordbox must be closed; a backup is made first)">Save to rekordbox</button>` : '<span style="color:var(--dim)">all saved</span>'}`;
+}
+async function saveMarkers() {
+  const all = store('rt-markers', {}), changes = Object.entries(all).map(([id, p]) => ({ id, ...p }));
+  if (!changes.length) return;
+  try {
+    const r = await api('/api/rekordbox/cues', { changes });
+    save('rt-markers', {});
+    if (stUid) { const d = await api(`/api/structure?id=${encodeURIComponent(stUid)}`); if (stData) stData.cues = d.cues; }
+    renderMarkers();
+    toast(`Saved to rekordbox: ${r.added} added, ${r.renamed} renamed, ${r.removed} deleted (${r.tracks} track${r.tracks === 1 ? '' : 's'}).${r.missing.length ? ` Not in rekordbox: ${r.missing.join(', ')}` : ''}`);
+  } catch (e) { toast(e.message, true); }
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-mkadd]')) { const t = stTime(); addMarker(t ?? 0); return; }
+  if (e.target.closest('[data-mksave]')) { saveMarkers(); return; }
+  const d = e.target.closest('[data-mkdel]'); if (d) { deleteMarker(d.dataset.mkdel); return; }
+  const pl = e.target.closest('[data-mkplay]'); if (pl) stGo(Number(pl.dataset.mkplay));
+});
+document.addEventListener('change', e => { const i = e.target.closest('[data-mkname]'); if (i) renameMarker(i.dataset.mkname, i.value.trim()); });
+document.addEventListener('keydown', e => {
+  if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.altKey && !e.metaKey && !$('tab-structure').hidden && stData && !e.target.closest('input, textarea, select')) { addMarker(stTime() ?? 0); }
+});
 function stPhraseAt(t) { return stData ? stData.phrases.findIndex(p => t >= p.start - 0.05 && t < p.end) : -1; }
 function stLength() { return stData ? (stData.duration || (stData.phrases.length ? stData.phrases[stData.phrases.length - 1].end : 0)) : 0; }
 function stTransport() {
@@ -2229,16 +2367,38 @@ $('stCanvas').addEventListener('click', e => {
   if (stDrag?.moved || stLaneDrag) return; // the end of a drag, or a stacked track
   const a = stAt(e);
   if (!a || !stUid || !a.inSource) return;
+  const mk = !a.inStrip && stMarkerNear(a.x);
+  if (mk) return stGo(mk.ms / 1000);
   stGo(Math.max(0, a.inStrip && a.i >= 0 ? stData.phrases[a.i].start : (a.t > stLength() ? Math.min(a.t, stStackEnd()) : a.t)));
 });
 // right-click a stacked track: make it the source, or take it off
 $('stCanvas').addEventListener('contextmenu', e => {
   const a = stAt(e);
-  if (!a || a.lane < 0) return;
+  if (!a) return;
+  if (a.lane < 0) {
+    // the source track: markers, playlist
+    if (!a.inSource || !stData) return;
+    e.preventDefault();
+    const t = tracks.get(stUid), at = Math.max(0, Math.min(stLength(), a.t)), snap = stNearestBeat(at), mk = stMarkerNear(a.x);
+    const items = [{ label: `${t.artist} - ${t.title}`, head: true }];
+    if (mk) {
+      items.push({ label: `Play from marker “${mk.name || mmss(mk.ms / 1000)}”`, fn: () => stGo(mk.ms / 1000) });
+      if (mk.kind === 0) items.push(
+        { label: 'Rename marker…', fn: () => { const i = document.querySelector(`[data-mkname="${CSS.escape(mk.key)}"]`); if (i) { i.scrollIntoView({ block: 'nearest' }); i.focus(); i.select(); } } },
+        { label: mk.state === 'delete' ? 'Keep this marker' : 'Delete marker', fn: () => deleteMarker(mk.key) });
+    }
+    items.push(
+      { label: `Add marker here · ${mmss(snap)} · bar ${stBarAt(snap)}`, fn: () => addMarker(at) },
+      { label: 'Add to playlist', fn: () => plAdd(stUid) },
+      { label: `Play from ${mmss(at)}`, fn: () => stGo(at) },
+    );
+    return showMenu(e.clientX, e.clientY, items);
+  }
   e.preventDefault();
   const l = stLanes[a.lane];
   showMenu(e.clientX, e.clientY, [
     { label: `${l.t.artist} - ${l.t.title}`, head: true },
+    { label: 'Add to playlist', fn: () => plAdd(l.uid) },
     { label: 'Make it the source (on top)', fn: () => loadStructure(l.uid) },
     { label: 'Play it', fn: () => playUid(l.uid) },
     { label: l.muted ? 'Unmute it' : 'Mute it', fn: () => toggleMute(a.lane) },
@@ -2297,6 +2457,7 @@ function showTab(name) {
   if (name === 'cloud') window.scrollTo(0, 0);
   save('rt-tab', name);
   if (name === 'cloud') { startCloud(); focusPlaying(); focusStructure(); }
+  if (name === 'collection') focusCollectionPlaying();
 }
 // Coming to the Cloud while a track plays (started in My collection, a playlist…): that track is selected and
 // the view flies to it; it keeps playing. If the Cloud's filters hide it, say so rather than clearing them.
@@ -2338,19 +2499,52 @@ $('cloudSide').addEventListener('contextmenu', e => {
 });
 $('cloudSide').addEventListener('mouseleave', () => { if (cloudHover) { cloudHover = null; markCloudHover(false); cloud?.highlight(null); } });
 // Right-click a globe: stack it under the source in Structure (the selected globe, else Structure's track)
-function cloudMenu(t, x, y) {
-  const tr = tracks.get(t.id);
-  if (!tr) return;
-  const src = cloudPick?.uid ?? stUid, srcT = src && tracks.get(src);
-  const stacked = stLanes.some(l => l.uid === t.id) && src === stUid;
-  const items = [{ label: `${tr.artist} - ${tr.title}`, head: true }];
-  if (src && src !== t.id) items.push({ label: stacked ? 'Already stacked in Structure' : `Stack under “${srcT.title}” in Structure`, disabled: stacked, fn: () => stackUnder(t.id, src) });
-  items.push(
-    { label: src === t.id ? 'Open it in Structure' : 'Make it the Structure source', fn: () => { if (stUid !== t.id) loadStructure(t.id); showTab('structure'); } },
-    { label: 'Play it', fn: () => playUid(t.id) },
-    { label: 'Open Structure ▸', fn: () => showTab('structure') },
-  );
+function cloudMenu(t, x, y) { trackMenu(t.id, x, y, { src: cloudPick?.uid ?? stUid, from: 'cloud' }); }
+// The right-click menu for a track (Cloud globes and list, My collection rows and cards); src = the track to stack
+// it under in Structure (the Cloud's selected globe, else Structure's own track)
+function trackMenu(uid, x, y, opts = {}) {
+  const tr = tracks.get(uid);
+  if (!tr || !String(uid).startsWith('c')) return;
+  const src = opts.src ?? stUid, srcT = src && tracks.get(src);
+  const stacked = stLanes.some(l => l.uid === uid) && src === stUid;
+  const wanted = want.some(w => w.uid === uid);
+  const items = [{ label: `${tr.artist ? `${tr.artist} - ` : ''}${tr.title}`, head: true }];
+  items.push({ label: playingId === uid ? 'Stop it' : 'Play it', fn: () => playUid(uid) });
+  if (!tr.is_mix) items.push({ label: 'Add to playlist', fn: () => plAdd(uid) });
+  if (srcT && src !== uid) items.push({ label: stacked ? 'Already stacked in Structure' : `Stack under “${srcT.title}” in Structure`, disabled: stacked, fn: () => stackUnder(uid, src) });
+  items.push({ label: stUid === uid ? 'Open it in Structure' : 'Make it the Structure source', fn: () => { if (stUid !== uid) loadStructure(uid); showTab('structure'); } });
+  if (opts.from !== 'cloud' && !tr.is_mix) items.push({ label: 'Show it in the Cloud', fn: () => showInCloud(uid) });
+  if (opts.from !== 'collection-current' && !tr.is_mix) items.push({ label: 'What goes next (Match ▸)', fn: () => { currentId = uid; showTab('collection'); renderNow(); $('current').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+  items.push({ label: wanted ? `Take it off “${wantBook.current}”` : `☆ Want (add to “${wantBook.current}”)`, fn: () => {
+    want = wanted ? want.filter(w => w.uid !== uid) : [...want, { uid, artist: tr.artist, title: tr.title }];
+    saveWant(); renderWant(); renderNow(); if (!wanted) toast(`Added to "${wantBook.current}" (${want.length})`);
+  } });
+  if (opts.from === 'cloud') items.push({ label: 'Open Structure ▸', fn: () => showTab('structure') });
+  items.push({ label: '🗑 Delete track…', fn: () => delTracks([uid]) });
   showMenu(x, y, items);
+}
+// right-click a track in My collection (rows, the 'Goes next after' card and its matches)
+$('tab-collection').addEventListener('contextmenu', e => {
+  const el = e.target.closest('[data-card]');
+  if (!el || e.target.closest('input, textarea')) return;
+  const uid = el.dataset.card;
+  if (!tracks.get(uid)) return;
+  e.preventDefault();
+  trackMenu(uid, e.clientX, e.clientY, { from: uid === currentId && el.closest('#current') ? 'collection-current' : 'collection' });
+});
+// Coming to My collection while a track plays (picked in the Cloud, a playlist…): it's scrolled to and lit up
+function focusCollectionPlaying() {
+  if (!playingId || !tracks.get(playingId)) return;
+  const t = tracks.get(playingId);
+  const i = collFiltered().findIndex(x => x.uid === playingId);
+  if (i < 0) { if (coll.some(x => x.uid === playingId)) toast(`Playing: ${t.artist} - ${t.title} (hidden by the filters here).`); return; }
+  if (i >= shown) { shown = i + 50; renderNow(); }
+  requestAnimationFrame(() => {
+    const r = document.querySelector(`#rows [data-card="${CSS.escape(playingId)}"]`);
+    if (!r) return;
+    r.scrollIntoView({ block: 'center' });
+    r.classList.remove('flash'); void r.offsetWidth; r.classList.add('flash');
+  });
 }
 async function stackUnder(uid, src) {
   if (src !== stUid) await loadStructure(src); // the selected globe becomes the source first
