@@ -691,7 +691,7 @@ def scan_status():
 # rekordbox's own analysis of your library (BPM and key from the whole track, your star ratings), read from a
 # copy of its database (so rekordbox's files are never opened by this, and it may be running)
 REKORDBOX_DIR = Path(os.environ.get("APPDATA", "")) / "Pioneer" / "rekordbox"
-rekordbox = {"state": "loading", "tracks": {}, "message": ""}
+rekordbox = {"state": "loading", "tracks": {}, "message": "", "mytag_groups": {}}
 
 
 def path_key(path: str) -> str:
@@ -722,23 +722,147 @@ def load_rekordbox():
                 shutil.copy2(REKORDBOX_DIR / name, temp)
         db = MasterDatabase(path=os.path.join(temp, "master.db"))
         found = {}
+        groups = {}
         try:
+            by_id = {}
             for c in db.get_content().all():
                 key = c.Key.ScaleName if c.Key else None
-                found[path_key(c.FolderPath)] = {
+                k = path_key(c.FolderPath)
+                by_id[str(c.ID)] = k
+                found[k] = {
                     "bpm": round(c.BPM / 100, 2) if c.BPM else None,
-                    "key": key, "rating": int(c.Rating or 0),
+                    "key": key, "rating": int(c.Rating or 0), "mytags": [],
+                    "anlz": c.AnalysisDataPath or "", "rb_title": c.Title or "", "rb_artist": c.ArtistName or "",
                 }
+            groups = read_my_tags(db, by_id, found)
         finally:
             engine = db.session.get_bind() if db.session is not None else None
             db.close()
             if engine is not None:
                 engine.dispose()
-        rekordbox.update(state="ready", tracks=found, message=f"{len(found)} tracks")
+        tagged = sum(1 for r in found.values() if r["mytags"])
+        rekordbox.update(state="ready", tracks=found, mytag_groups=groups,
+                         message=f"{len(found)} tracks" + (f", {tagged} with My Tags" if tagged else ""))
     except Exception as e:
         rekordbox.update(state="error", message=(str(e).splitlines() or [type(e).__name__])[0][:150])
     finally:
         shutil.rmtree(temp, ignore_errors=True)
+
+
+def read_my_tags(db, by_id: dict, found: dict) -> dict:
+    """Your rekordbox My Tags (Timing / Genre / Components …) onto each track's "mytags" (names, in rekordbox's
+    order, no repeats). Returns {tag name: group name}. Nothing if this pyrekordbox can't read them."""
+    try:
+        try:
+            from pyrekordbox.masterdb import DjmdMyTag, DjmdSongMyTag
+        except ImportError:
+            from pyrekordbox.db6.tables import DjmdMyTag, DjmdSongMyTag
+        tags = db.query(DjmdMyTag).all()
+        links = db.query(DjmdSongMyTag).all()
+    except Exception:
+        return {}
+    by_tag = {str(t.ID): t for t in tags}
+    group_seq = {str(t.ID): (t.Seq or 0) for t in tags if t.Attribute == 1}
+    groups, order = {}, {}
+    for t in tags:
+        if t.Attribute == 1 or not t.Name:
+            continue
+        parent = by_tag.get(str(t.ParentID))
+        groups[t.Name.strip()] = parent.Name.strip() if parent and parent.Name else ""
+        order[str(t.ID)] = (group_seq.get(str(t.ParentID), 99), t.Seq or 0)
+    per = {}
+    for link in links:
+        t = by_tag.get(str(link.MyTagID))
+        k = by_id.get(str(link.ContentID))
+        if t is None or k is None or t.Attribute == 1 or not t.Name:
+            continue
+        per.setdefault(k, set()).add(str(t.ID))
+    for k, ids in per.items():
+        names = []
+        for i in sorted(ids, key=lambda i: order.get(i, (99, 0))):
+            n = by_tag[i].Name.strip()
+            if n not in names:
+                names.append(n)
+        found[k]["mytags"] = names
+    return groups
+
+
+# rekordbox's phrase analysis (Intro / Up / Chorus / Down / Outro, or Verse / Bridge for Mid and Low moods),
+# its beat grid and its waveform overview, read from the track's ANLZ files (only read, never written)
+PHRASES = {
+    1: ("High", {1: "Intro", 2: "Up", 3: "Down", 5: "Chorus", 6: "Outro"}),
+    2: ("Mid", {1: "Intro", 2: "Verse 1", 3: "Verse 2", 4: "Verse 3", 5: "Verse 4", 6: "Verse 5", 7: "Verse 6", 8: "Bridge", 9: "Chorus", 10: "Outro"}),
+    3: ("Low", {1: "Intro", 2: "Verse 1", 3: "Verse 1", 4: "Verse 1", 5: "Verse 2", 6: "Verse 2", 7: "Verse 2", 8: "Bridge", 9: "Chorus", 10: "Outro"}),
+}
+
+
+def track_structure(track_id: int) -> dict:
+    path = collection_path(track_id)
+    if not path:
+        raise ValueError("That track isn't in your collection.")
+    rb = rekordbox["tracks"].get(path_key(path))
+    if rekordbox["state"] == "loading":
+        raise ValueError("Still reading rekordbox's library: try again in a moment.")
+    if not rb:
+        raise ValueError("This track isn't in rekordbox, so there's no rekordbox analysis for it.")
+    if not rb.get("anlz"):
+        raise ValueError("rekordbox hasn't analysed this track yet.")
+    from pyrekordbox.anlz import AnlzFile
+    base = REKORDBOX_DIR / "share" / Path(rb["anlz"].lstrip("/\\"))
+    dat_file, ext_file = base.with_suffix(".DAT"), base.with_suffix(".EXT")
+    if not dat_file.is_file():
+        raise ValueError("rekordbox's analysis file for this track is missing.")
+    dat = AnlzFile.parse_file(str(dat_file))
+    beat_nums, bpms, times = dat.get_tag("PQTZ").get()
+    times = [float(t) for t in times]
+    bpm = float(bpms[-1]) if len(bpms) else (rb.get("bpm") or 120)
+
+    def at(beat: int) -> float:  # time (s) of beat n (1 = the first), past the grid's end at its last tempo
+        if not times:
+            return (beat - 1) * 60 / bpm
+        if beat - 1 < len(times):
+            return times[max(0, beat - 1)]
+        return times[-1] + (beat - len(times)) * 60 / bpm
+    try:
+        heights, whiteness = dat.get_tag("PWAV").get()
+        wave = [int(h) for h in heights]
+        white = [int(w) for w in whiteness]
+    except Exception:
+        wave, white = [], []
+    with collection_lock:
+        rec = collection["tracks"].get(path) or {}
+    duration = rec.get("duration") or (times[-1] if times else 0)
+    out = {"bpm": round(bpm, 2), "duration": duration, "wave": wave, "white": white, "mood": None, "phrases": [],
+           # every beat's time, and which beat of its bar it is (1 = the downbeat), for bar lines when zoomed in
+           "beats": [round(t, 3) for t in times], "beat_in_bar": [int(n) for n in beat_nums],
+           "detail": "", "detail_rate": 150,
+           "artist": rec.get("artist") or rb.get("rb_artist", ""), "title": rec.get("title") or rb.get("rb_title", "")}
+    pssi = None
+    if ext_file.is_file():
+        try:
+            ext = AnlzFile.parse_file(str(ext_file))
+            pssi = next((t for t in ext.tags if t.type == "PSSI"), None)
+            # the detailed waveform (150 columns a second), heights 0–1 -> one character each (0–63), for zooming in
+            try:
+                heights = ext.get_tag("PWV5").get()[0]
+                top = max(float(max(heights)), 1e-6) if len(heights) else 1
+                chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+                out["detail"] = "".join(chars[min(63, int(float(h) / top * 63 + 0.5))] for h in heights)
+            except Exception:
+                pass
+        except Exception:
+            pssi = None
+    if pssi is not None:
+        c = pssi.struct.content
+        mood, names = PHRASES.get(int(c.mood), ("?", {}))
+        out["mood"] = mood
+        entries = list(c.entries)
+        for i, e in enumerate(entries):
+            end_beat = entries[i + 1].beat if i + 1 < len(entries) else c.end_beat
+            out["phrases"].append({"name": names.get(int(e.kind), f"Phrase {int(e.kind)}"), "beat": int(e.beat),
+                                   "bars": round((end_beat - e.beat) / 4), "start": round(at(int(e.beat)), 2),
+                                   "end": round(at(int(end_beat)), 2)})
+    return out
 
 
 # Genres from Deezer for files with no genre tag: looked up once each (album genre), kept in deezer_genres.json
@@ -837,6 +961,7 @@ def with_sources(path: str, r: dict) -> dict:
                    key_confidence="high" if keys[0]["from"] != "audio" else r.get("key_confidence", "low"))
     out["key_sources"] = keys
     out["rating"] = rb.get("rating", 0)
+    out["mytags"] = rb.get("mytags") or []
     tag_genres = split_genres(r.get("genre", ""))
     deezer_one = deezer_genres.get(path) or ""
     out["genres"] = tag_genres or split_genres(deezer_one)
@@ -861,7 +986,8 @@ def collection_list():
             tracks.append({k: v for k, v in with_sources(p, r).items() if k not in ("size", "mtime")}
                           | {"file": os.path.relpath(p, home), "added": r.get("mtime")})  # file date, for 'New tracks glow'
     return {"folder": s["folder"], "folders": [{"folder": f, "tracks": counts[f], "on": not folder_off(f, s)} for f in folders],
-            "scan": scan_status(), "tracks": tracks, "sources": sources_status()}
+            "scan": scan_status(), "tracks": tracks, "sources": sources_status(),
+            "mytag_groups": rekordbox.get("mytag_groups") or {}}
 
 
 def sources_status():
@@ -1136,6 +1262,8 @@ class Handler(BaseHTTPRequestHandler):
             return analyse(int(params["id"]))
         if path == "/api/collection":
             return collection_list()
+        if path == "/api/structure":
+            return track_structure(int(str(params["id"]).lstrip("c")))
         if path == "/api/files/browse":
             return browse_folder("Save the playlist's files to…", (body or {}).get("start") or os.path.join(os.path.expanduser("~"), "Music"))
         if path == "/api/files/copy":

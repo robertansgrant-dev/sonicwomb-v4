@@ -56,6 +56,11 @@ export default function Cloud({ currentMix }: Props) {
   const radioRef = useRef(false);
   radioRef.current = radio;
   const recent = useRef<number[]>([]);
+  // No repeats (tick box by Radio, remembered): the radio never goes back to a track played on this visit
+  const [noRepeats, setNoRepeats] = useState(() => { try { return localStorage.getItem('sw-cloud-norepeat') !== '0'; } catch { return true; } });
+  const noRepeatsRef = useRef(noRepeats);
+  noRepeatsRef.current = noRepeats;
+  const visitPlayed = useRef(new Set<number>());
   const lastPlayed = useRef<number | null>(null);
   const radioNextRef = useRef<() => void>(() => {});
   const radioFails = useRef(0);
@@ -164,6 +169,7 @@ export default function Cloud({ currentMix }: Props) {
       showHist();
     }
     recent.current = [t.id, ...recent.current.filter((id) => id !== t.id)].slice(0, 30);
+    visitPlayed.current.add(t.id);
     audio.pause();
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -206,7 +212,7 @@ export default function Cloud({ currentMix }: Props) {
     if (histPos.current < played.current.length - 1) { histPos.current++; playFromHistory(); return; }
     if (!radioRef.current) return;
     const from = lastPlayed.current ?? picked?.t.id ?? null;
-    const next = cloud.current?.relativeOf(from, new Set(recent.current));
+    const next = cloud.current?.relativeOf(from, new Set<string | number>([...recent.current, ...(noRepeatsRef.current ? visitPlayed.current : [])]));
     const track = next ? byId.current.get(Number(next.id)) : undefined;
     if (!track) { setPlayingId(null); return; }
     cloud.current?.select(track.id); // autoplay, when ticked, starts it from here
@@ -339,7 +345,7 @@ export default function Cloud({ currentMix }: Props) {
                 </>
               )}
               {/* Radio: keeps playing tracks that mix with the one before */}
-              <div className="mt-3 pt-2 border-t border-white/10 shrink-0 flex items-center gap-2 text-xs">
+              <div className="mt-3 pt-2 border-t border-white/10 shrink-0 flex flex-wrap items-center gap-2 text-xs">
                 <button type="button" onClick={toggleRadio} aria-pressed={radio}
                   title="Radio: when a track ends, play a random track that mixes with it"
                   className={`${SMALL_BUTTON} !text-sm ${radio ? '!text-black !bg-cyan-400 !border-cyan-400' : ''}`}>
@@ -349,6 +355,12 @@ export default function Cloud({ currentMix }: Props) {
                   className={`${SMALL_BUTTON} !text-sm disabled:opacity-40 disabled:pointer-events-none`}>↶ Undo</button>
                 <button type="button" onClick={radioNext} disabled={!radio && !hist.forward} title="Next: forward again after an Undo, otherwise another track that mixes with this one"
                   className={`${SMALL_BUTTON} !text-sm disabled:opacity-40 disabled:pointer-events-none`}>⏭ Next</button>
+                <label className="flex items-center gap-1 text-gray-300 cursor-pointer select-none"
+                  title="Ticked: the radio never goes back to a track you have played on this visit. Unticked: it only avoids the last 30.">
+                  <input type="checkbox" checked={noRepeats} className="accent-cyan-400"
+                    onChange={(e) => { setNoRepeats(e.target.checked); try { localStorage.setItem('sw-cloud-norepeat', e.target.checked ? '1' : '0'); } catch { /* not kept */ } }} />
+                  No repeats
+                </label>
                 <span className="text-gray-500 leading-tight">{radio ? 'plays a track that mixes with each one' : 'random tracks that mix'}</span>
               </div>
               {playingTrack && (

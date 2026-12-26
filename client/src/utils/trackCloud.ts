@@ -28,6 +28,7 @@ export interface CloudTrack {
   added?: number | null; // when it came into the collection (any time unit), for 'New tracks glow'
   played?: boolean; // already listened to, for 'Played as rings'
   source?: 'mine' | 'deezer' | 'want' | 'loved' | 'mix'; // for 'Shape by source'
+  tags?: string[]; // what it sounds like (e.g. rekordbox My Tags: genre, components): sharing them ranks a match higher
 }
 
 /** The extra ways of drawing the cloud, each a tick box under 'Show ▾' (remembered). */
@@ -68,7 +69,17 @@ function mapPlace(t: CloudTrack): THREE.Vector3 | null {
 
 // tone: easy = in key + close tempo, nudge = in key + tempo nudge, creative = a bolder key change (Show ▾ ▸ Creative key changes)
 // move: for creative ones, what the key change is (e.g. '+2 energy boost'); used: already on the trail
-export interface CloudMatch { track: CloudTrack; tone: 'easy' | 'nudge' | 'creative'; tempo: number; used?: boolean; move?: string }
+export interface CloudMatch { track: CloudTrack; tone: 'easy' | 'nudge' | 'creative'; tempo: number; used?: boolean; move?: string; shared?: string[]; like?: number }
+
+/** Tags two tracks share, and how alike that makes them (0–1: shared ÷ √(tags of one × tags of the other)). */
+export function tagLikeness(a: CloudTrack, b: CloudTrack): { shared: string[]; like: number } {
+  if (!a.tags?.length || !b.tags?.length) return { shared: [], like: 0 };
+  const other = new Set(b.tags.map((x) => x.toLowerCase()));
+  const shared = a.tags.filter((x) => other.has(x.toLowerCase()));
+  return { shared, like: shared.length / Math.sqrt(a.tags.length * b.tags.length) };
+}
+// How much sharing tags counts when ordering matches: all tags shared outweighs about 3% of tempo plus 1 energy step
+const TAG_WEIGHT = 2;
 export const CREATIVE_COLOUR = '#fb7185';
 
 export type CloudView = 'top' | 'side' | 'angle';
@@ -590,27 +601,6 @@ export class TrackCloud {
     bar.appendChild(gap2);
     // A slow spin, and the cloud on its own filling the screen
     this.spinButton = button('⟳ Spin', 'Spin slowly round (again to stop)', () => this.toggleSpin());
-    // Names on the selected track and every track it's connected to
-    const tickBox = (text: string, title: string, on: boolean, change: (on: boolean) => void) => {
-      const tick = document.createElement('label');
-      tick.title = title;
-      Object.assign(tick.style, {
-        display: 'flex', alignItems: 'center', gap: '5px', padding: '4px 9px', borderRadius: '6px', cursor: 'pointer',
-        border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(0,0,0,0.6)', color: '#d1d5db', lineHeight: '1.2',
-      });
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.checked = on;
-      box.style.margin = '0';
-      box.style.accentColor = '#22d3ee';
-      box.addEventListener('click', (e) => e.stopPropagation());
-      box.addEventListener('change', () => change(box.checked));
-      tick.append(box, document.createTextNode(text));
-      bar.appendChild(tick);
-    };
-    tickBox('Labels', 'Show the names of the selected track and every track it is connected to', this.showNames, (on) => this.setLabels(on));
-    // Everything off but the selected track and the tracks it has lines to
-    tickBox('Only linked', 'With a track selected, hide every track it is not linked to', this.onlyLinked, (on) => this.setOnlyLinked(on));
     // Show ▾: more ways of drawing the cloud, each a tick box
     const menu = document.createElement('div');
     menu.style.position = 'relative';
@@ -643,6 +633,24 @@ export class TrackCloud {
       panel.appendChild(row);
       this.looksBoxes[key] = row;
     };
+    const setting = (text: string, title: string, on: boolean, change: (on: boolean) => void) => {
+      const row = document.createElement('label');
+      row.title = title;
+      Object.assign(row.style, { display: 'flex', gap: '6px', alignItems: 'center', cursor: 'pointer', padding: '2px 0', fontWeight: 'normal' });
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = on;
+      box.style.margin = '0';
+      box.style.accentColor = '#22d3ee';
+      box.addEventListener('change', () => change(box.checked));
+      row.append(box, document.createTextNode(text));
+      panel.appendChild(row);
+    };
+    head('Selected track');
+    // Names on the selected track and every track it's connected to
+    setting('Labels', 'Show the names of the selected track and every track it is connected to', this.showNames, (on) => this.setLabels(on));
+    // Everything off but the selected track and the tracks it has lines to
+    setting('Only linked', 'With a track selected, hide every track it is not linked to', this.onlyLinked, (on) => this.setOnlyLinked(on));
     head('Dots');
     look('genreColour', 'Colour by genre', 'Each of the most common genres its own colour (the rest grey); the key is shown bottom left');
     look('starSize', 'Size by stars', 'Higher-rated tracks drawn bigger, unrated ones small');
@@ -1086,9 +1094,17 @@ export class TrackCloud {
    * avoiding `recent` and the trail (a trail track only when no other one mixes); when nothing relates, any track. */
   relativeOf(id: string | number | null, recent: Set<string | number>): CloudTrack | null {
     const pick = <T,>(list: T[]) => (list.length ? list[Math.floor(Math.random() * list.length)] : null);
+    // Random, but tracks sharing more tags with this one are likelier (all shared: 7 times as likely as none)
+    const weighted = (list: CloudMatch[]) => {
+      if (!list.length) return null;
+      const w = list.map((m) => 1 + 6 * (m.like ?? 0));
+      let r = Math.random() * w.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < list.length; i++) if ((r -= w[i]) <= 0) return list[i].track;
+      return list[list.length - 1].track;
+    };
     const found = id == null ? [] : this.matchesFor(id).filter((m) => !recent.has(m.track.id));
-    const of = (tone: string, used: boolean) => found.filter((m) => m.tone === tone && !!m.used === used).map((m) => m.track);
-    return pick(of('easy', false)) ?? pick(of('nudge', false)) ?? pick(of('creative', false)) ?? pick(of('easy', true)) ?? pick(of('nudge', true))
+    const of = (tone: string, used: boolean) => weighted(found.filter((m) => m.tone === tone && !!m.used === used));
+    return of('easy', false) ?? of('nudge', false) ?? of('creative', false) ?? of('easy', true) ?? of('nudge', true)
       ?? pick(this.shown.map((s) => s.t).filter((t) => t.id !== id && !recent.has(t.id)));
   }
 
@@ -1099,19 +1115,21 @@ export class TrackCloud {
       if (o.id === t.id) continue;
       if (keysFit(t.camelot, o.camelot)) {
         const gap = tempoGap(t, o);
-        if (gap <= 8) out.push({ track: o, tone: gap <= 3 ? 'easy' : 'nudge', tempo: gap, used: used.has(o.id) });
+        if (gap <= 8) out.push({ track: o, tone: gap <= 3 ? 'easy' : 'nudge', tempo: gap, used: used.has(o.id), ...tagLikeness(t, o) });
       } else if (this.looks.creativeKeys) {
         // a bolder key change: only with the tempo close, so the key is the only stretch
         const move = creativeMove(t.camelot, o.camelot);
         const gap = move ? tempoGap(t, o) : Infinity;
-        if (gap <= 3) out.push({ track: o, tone: 'creative', tempo: gap, used: used.has(o.id), move: move! });
+        if (gap <= 3) out.push({ track: o, tone: 'creative', tempo: gap, used: used.has(o.id), move: move!, ...tagLikeness(t, o) });
       }
     }
     const e = (o: CloudTrack) => (o.energy && t.energy ? Math.abs(o.energy - t.energy) : 1);
     const order = { easy: 0, nudge: 1, creative: 2 };
+    // Closer tempo, closer energy and more tags in common come first
+    const cost = (m: CloudMatch) => m.tempo / 3 + e(m.track) - TAG_WEIGHT * (m.like ?? 0);
     // Tracks already on the trail last, so they aren't used again unless nothing else fits
     return out.sort((a, b) => (a.used !== b.used ? (a.used ? 1 : -1)
-      : a.tone === b.tone ? a.tempo / 3 + e(a.track) - (b.tempo / 3 + e(b.track)) : order[a.tone] - order[b.tone]));
+      : a.tone === b.tone ? cost(a) - cost(b) : order[a.tone] - order[b.tone]));
   }
 
   // onSelect's `fresh` is false when the same track is selected again (e.g. when the cloud is redrawn),
