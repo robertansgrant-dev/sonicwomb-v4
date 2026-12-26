@@ -408,6 +408,8 @@ export class TrackCloud {
   private hoverId: string | number | null = null;
   private listHover: { t: CloudTrack; p: THREE.Vector3 } | null = null; // shown from the page's list: its tip follows the dot
   private onHover?: (t: CloudTrack | null) => void;
+  private onContext?: (t: CloudTrack, x: number, y: number) => void;
+  private rightDown: { x: number; y: number } | null = null;
   private beat: (() => number) | null = null;
   private baseSize: Float32Array | null = null;
   private index = new Map<string | number, number>();
@@ -435,10 +437,13 @@ export class TrackCloud {
   hidden = 0; // tracks left out because their key or BPM isn't known
   private closeMenu: () => void = () => {};
 
-  constructor(private box: HTMLElement, opts: { onSelect?: (t: CloudTrack | null, matches: CloudMatch[], fresh: boolean) => void; onDouble?: (t: CloudTrack) => void; onHover?: (t: CloudTrack | null) => void } = {}) {
+  constructor(private box: HTMLElement, opts: { onSelect?: (t: CloudTrack | null, matches: CloudMatch[], fresh: boolean) => void; onDouble?: (t: CloudTrack) => void; onHover?: (t: CloudTrack | null) => void;
+    /** Right-click on a dot (not the end of a right-drag); without it the browser's own menu shows. */
+    onContext?: (t: CloudTrack, x: number, y: number) => void } = {}) {
     this.onSelect = opts.onSelect;
     this.onDouble = opts.onDouble;
     this.onHover = opts.onHover;
+    this.onContext = opts.onContext;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(0x000000, 0);
@@ -488,6 +493,7 @@ export class TrackCloud {
     el.addEventListener('pointerup', this.onUp);
     el.addEventListener('pointerleave', this.onLeave);
     el.addEventListener('dblclick', this.onDblClick);
+    el.addEventListener('contextmenu', this.onContextMenu);
     // Keys once the cloud has been clicked: ← → turn a segment, T top, S side, A angled
     el.tabIndex = 0;
     el.style.outline = 'none';
@@ -1271,7 +1277,20 @@ export class TrackCloud {
     this.hideTip();
     if (this.hoverId != null && !this.listHover) { this.showHover(null); this.onHover?.(null); }
   };
-  private onDown = (e: PointerEvent) => { this.down = { x: e.clientX, y: e.clientY }; this.renderer.domElement.focus({ preventScroll: true }); };
+  private onDown = (e: PointerEvent) => {
+    this.down = { x: e.clientX, y: e.clientY };
+    if (e.button === 2) this.rightDown = { x: e.clientX, y: e.clientY };
+    this.renderer.domElement.focus({ preventScroll: true });
+  };
+  private onContextMenu = (e: MouseEvent) => {
+    if (!this.onContext) return;
+    e.preventDefault();
+    const d = this.rightDown;
+    this.rightDown = null;
+    if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) return; // the end of a right-drag (moving the view)
+    const hit = this.hitAt(e);
+    if (hit) this.onContext(hit.t, e.clientX, e.clientY);
+  };
   private onUp = (e: PointerEvent) => {
     // A click, not the end of a drag
     if (!this.down || Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 6 || e.button !== 0) return;
@@ -1389,6 +1408,7 @@ export class TrackCloud {
     });
     this.renderer.dispose();
     this.renderer.domElement.removeEventListener('keydown', this.onKey);
+    this.renderer.domElement.removeEventListener('contextmenu', this.onContextMenu);
     this.renderer.domElement.remove();
     this.tip.remove();
     this.bar.remove();

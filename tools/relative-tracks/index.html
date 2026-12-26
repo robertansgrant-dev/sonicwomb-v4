@@ -144,7 +144,7 @@
   .st-play { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; padding: 0; flex: none; }
   #stHead .a { color: var(--dim); }
   #stBox { position: relative; border: 1px solid #2f2f44; border-radius: 10px; background: #0b0b16; }
-  #stCanvas { display: block; width: 100%; height: 250px; cursor: pointer; }
+  #stCanvas { display: block; width: 100%; height: 290px; cursor: pointer; }
   #stTip { position: absolute; pointer-events: none; display: none; background: rgba(0,0,0,.88); border: 1px solid #3a3a55; border-radius: 6px; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
   #stTransport { display: flex; align-items: center; gap: 8px; padding: 6px 14px 10px; }
   /* same 14 px margins as the drawing's timeline; the input is 14 px wider (the knob's width), so the knob's
@@ -160,6 +160,23 @@
   #stTransport .st-main.on { background: #ef4444; border-color: #ef4444; color: #fff; }
   #stTime { min-width: 92px; text-align: center; font-size: 13px; }
   #stNow { margin-left: auto; font-size: 13px; font-weight: 700; }
+  #stLanes { margin: 10px 0 4px; }
+  .st-lanes-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; margin-bottom: 6px; }
+  .st-snap button { padding: 2px 9px; font-size: 12px; margin-left: 3px; }
+  .st-snap button.on { background: #facc15; border-color: #facc15; color: #000; }
+  .st-lane { display: flex; gap: 10px; align-items: center; font-size: 13px; padding: 5px 8px; border: 1px solid #23233a; border-radius: 8px; margin-bottom: 5px; background: #0f0f1b; }
+  .st-lane i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+  .st-lane .nm { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 34%; }
+  .st-lane .at { color: #fde68a; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .st-lane button { padding: 2px 9px; font-size: 12px; }
+  .st-lane button.muted, .st-lbtns button.muted { background: #3b2a12; border-color: var(--amber); color: #fde68a; }
+  .st-lbtns { position: absolute; right: 22px; display: flex; gap: 4px; z-index: 2; }
+  .st-lbtns button { padding: 0; width: 28px; height: 24px; font-size: 13px; line-height: 22px; background: rgba(10,10,20,.85); }
+  .st-lbtns button[data-stremove]:hover { background: #b91c1c; border-color: #ef4444; }
+  #ctxMenu { position: fixed; z-index: 50; display: none; min-width: 230px; padding: 5px; border-radius: 8px; border: 1px solid #3a3a55; background: rgba(12,12,24,.97); box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+  #ctxMenu .h { padding: 4px 8px 6px; font-size: 12px; color: var(--dim); border-bottom: 1px solid #2a2a40; margin-bottom: 3px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #ctxMenu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; border-radius: 5px; font-size: 13px; }
+  #ctxMenu button:hover:not(:disabled) { background: #25253c; }
   #stLegend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 2px; font-size: 12px; color: var(--dim); }
   #stLegend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; }
   #stFacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin: 12px 0; }
@@ -468,6 +485,7 @@
         <span id="stZoom" style="font-size:12px;color:var(--dim)"></span><button id="stFit" hidden title="Show the whole track">Fit</button>
         <span id="stNow"></span>
       </div></div>
+      <div id="stLanes"></div>
       <div id="stLegend"></div>
       <div id="stFacts"></div>
       <div id="stPhrases"></div>
@@ -1179,6 +1197,9 @@ function renderWant() {
 // Seek bars: update in place while playing (a full re-render would fight the slider)
 audio.addEventListener('timeupdate', updateSeeks);
 audio.addEventListener('durationchange', updateSeeks);
+// The Structure track ending with stacked tracks still to play: they carry on (Radio / the playlist wait for them)
+audio.addEventListener('pause', () => { if (audio.ended) stStartCarry(); }); // ('pause' comes just before 'ended', so the lanes never stop)
+audio.addEventListener('ended', e => { if (stCarry || stStartCarry()) e.stopImmediatePropagation(); });
 audio.addEventListener('ended', () => { playingId = null; renderNow(); });
 document.addEventListener('input', e => { if (e.target.matches('[data-seek]')) audio.currentTime = Number(e.target.value); });
 
@@ -1692,14 +1713,19 @@ async function loadStructure(uid) {
   structFocus = null;
   if (cloudPick?.uid !== uid) cloudFocus = uid;
   $('stStatus').textContent = 'Reading rekordbox\'s analysis…';
+  stStopLanes(); stLanes = [];
   try {
     stData = await api(`/api/structure?id=${encodeURIComponent(uid)}`);
     $('stStatus').textContent = '';
+    renderStructure();
+    await restoreStack(uid); // the tracks stacked under this one last time
+    stView = null;
   } catch (e) {
     stData = null; $('stStatus').textContent = e.message;
     if (/^Still reading/.test(e.message)) setTimeout(() => { if (stUid === uid) loadStructure(uid); }, 3000); // rekordbox is read at start-up
   }
   renderStructure();
+  renderLanes();
   stZoomLabel();
 }
 function stSeek(time) {
@@ -1739,123 +1765,349 @@ function renderStructure() {
   $('stPhrases').innerHTML = d.phrases.length ? `<table><tbody>${d.phrases.map((p, i) => `<tr data-stseek="${p.start}" data-sti="${i}"><td style="color:var(--dim)">${i + 1}</td><td class="num">${mmss(p.start)}</td><td><span class="sw" style="background:${phraseColour(p.name)}"></span>${esc(p.name)}</td><td class="num">${p.bars} bars</td><td class="num" style="color:var(--dim)">${Math.round(p.end - p.start)} s</td></tr>`).join('')}</tbody></table>` : '';
   drawStructure();
 }
-// The part of the track on screen (seconds): scroll to zoom round the pointer, drag to move along
-let stView = null, stDetail = null, stDrag = null;
+// The part of the timeline on screen (source-track seconds): scroll to zoom round the pointer, drag to move along.
+// Under the source track, stacked tracks (lanes) drawn as if beat-matched to its tempo; drag one to slide it,
+// and it snaps to the source's phrases, bars or beats.
+let stView = null, stDrag = null, stLanes = [], stLaneDrag = null;
+const ST_LANE_COLOURS = ['#a78bfa', '#34d399', '#fbbf24', '#f472b6', '#60a5fa', '#fb923c'];
+const ST = { L: 14, stripTop: 12, stripH: 46, waveH: 180, gap: 16, laneStrip: 30, laneWave: 104 };
+let stSnap = store('rt-st-snap', 'bar');
+function stSrcBottom() { return ST.stripTop + ST.stripH + 10 + ST.waveH; }
+function stLaneTop(i) { return stSrcBottom() + ST.gap + i * (ST.laneStrip + 6 + ST.laneWave + ST.gap); }
+function stLaneBottom(i) { return stLaneTop(i) + ST.laneStrip + 6 + ST.laneWave; }
+function stAxisY() { return (stLanes.length ? stLaneBottom(stLanes.length - 1) : stSrcBottom()) + 8; }
+// the whole timeline: the source, and wherever the stacked tracks reach before or after it
+function stRange() {
+  let a = 0, b = stLength() || 1;
+  for (const l of stLanes) { a = Math.min(a, l.off); b = Math.max(b, l.off + stLen(l.d) * l.r); }
+  return { a, b };
+}
+function stLen(d) { return d ? (d.duration || (d.phrases.length ? d.phrases[d.phrases.length - 1].end : 0)) || 1 : 1; }
 function stWindow() {
-  const len = stLength() || 1;
-  if (!stView) stView = { v0: 0, v1: len };
+  const g = stRange();
+  if (!stView) stView = { v0: g.a, v1: g.b };
   return stView;
 }
 function stZoomLabel() {
-  const len = stLength() || 1, v = stWindow(), z = len / (v.v1 - v.v0);
-  $('stZoom').textContent = z < 1.05 ? 'Whole track · scroll to zoom' : `Zoom ${z < 10 ? z.toFixed(1) : Math.round(z)}× · ${mmss(v.v0)}–${mmss(v.v1)}`;
+  const g = stRange(), v = stWindow(), z = (g.b - g.a) / (v.v1 - v.v0);
+  $('stZoom').textContent = z < 1.05 ? 'Whole timeline · scroll to zoom' : `Zoom ${z < 10 ? z.toFixed(1) : Math.round(z)}× · ${mmss(v.v0)}–${mmss(v.v1)}`;
   $('stFit').hidden = z < 1.05;
 }
-function drawStructure() {
-  const c = $('stCanvas'), d = stData;
-  const W = c.clientWidth, H = c.clientHeight, dpr = window.devicePixelRatio || 1;
-  if (!W) return;
-  if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
-  const g = c.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, W, H);
-  if (!d) return;
-  const L = 14, R = W - 14, len = stLength() || 1;
-  const playing = playingId === stUid ? audio.currentTime : null;
-  // while playing, the view follows the needle when it runs off the edge (not while you're dragging)
-  const v = stWindow(), span = v.v1 - v.v0;
-  if (playing != null && !audio.paused && !stDrag && span < len - 0.5 && (playing > v.v1 || playing < v.v0)) {
-    v.v0 = Math.max(0, Math.min(len - span, playing - span * 0.1)); v.v1 = v.v0 + span; stZoomLabel();
+function stHeights(d) {
+  if (!d._h) {
+    const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    d._h = (d.detail || '').length ? { h: Uint8Array.from(d.detail, ch => A.indexOf(ch)), top: 63, rate: d.detail_rate || 150 }
+      : { h: Uint8Array.from(d.wave || []), top: 31, rate: (d.wave || []).length / stLen(d) };
   }
-  const x = t => L + ((t - v.v0) / span) * (R - L);
-  const stripTop = 10, stripH = 46, waveTop = 66, waveH = 150, axis = waveTop + waveH + 6;
-  g.save(); g.beginPath(); g.rect(L, 0, R - L, H); g.clip();
-  // phrase strip, and a faint wash of each phrase's colour behind the waveform
+  return d._h;
+}
+function stDownbeats(d) { if (!d._down) d._down = (d.beats || []).filter((_, i) => d.beat_in_bar[i] === 1); return d._down; }
+// One track's phrase strip, bar lines and waveform. map: its own seconds -> timeline seconds
+function stDrawTrack(g, d, map, top, stripH, waveH, o) {
+  const { x, v, L, R } = o, unmap = ts => (ts - (o.off || 0)) / (o.r || 1);
+  const waveTop = top + stripH + (stripH > 40 ? 10 : 6);
   d.phrases.forEach((p, i) => {
-    if (p.end < v.v0 || p.start > v.v1) return;
-    const a = x(p.start), b = x(p.end), col = phraseColour(p.name);
-    const now = playing != null && playing >= p.start && playing < p.end;
-    g.fillStyle = col; g.globalAlpha = stHover === i || now ? 1 : 0.82;
-    g.beginPath(); g.roundRect(a + 1, stripTop, Math.max(1, b - a - 2), stripH, 5); g.fill();
+    const s0 = map(p.start), s1 = map(p.end);
+    if (s1 < v.v0 || s0 > v.v1) return;
+    const a = x(s0), b = x(s1), col = phraseColour(p.name);
+    const now = o.playing != null && o.playing >= s0 && o.playing < s1;
+    g.fillStyle = col; g.globalAlpha = (o.hover === i || now) ? 1 : 0.82;
+    g.beginPath(); g.roundRect(a + 1, top, Math.max(1, b - a - 2), stripH, stripH > 40 ? 5 : 4); g.fill();
     g.globalAlpha = now ? 0.2 : 0.09; g.fillRect(a, waveTop, b - a, waveH);
     g.globalAlpha = 1;
-    const ca = Math.max(a, L), cb = Math.min(b, R); // the visible part, so a long phrase keeps its name on screen
-    if (cb - ca > 34) {
-      const light = /^Verse [4-6]/.test(p.name); // the palest colours get dark writing
-      g.fillStyle = light ? '#062925' : '#fff'; g.font = '600 12px system-ui, sans-serif'; g.textAlign = 'center';
-      g.fillText(p.name, (ca + cb) / 2, stripTop + 20, cb - ca - 6);
-      g.fillStyle = light ? 'rgba(6,41,37,.8)' : 'rgba(255,255,255,.75)'; g.font = '11px system-ui, sans-serif';
-      g.fillText(`${p.bars} bars`, (ca + cb) / 2, stripTop + 36, cb - ca - 6);
+    const ca = Math.max(a, L), cb = Math.min(b, R);
+    if (cb - ca > 30) {
+      const light = /^Verse [4-6]/.test(p.name);
+      g.fillStyle = light ? '#062925' : '#fff'; g.textAlign = 'center';
+      if (stripH > 40) {
+        g.font = '600 12px system-ui, sans-serif'; g.fillText(p.name, (ca + cb) / 2, top + 20, cb - ca - 6);
+        g.fillStyle = light ? 'rgba(6,41,37,.8)' : 'rgba(255,255,255,.75)'; g.font = '11px system-ui, sans-serif';
+        g.fillText(`${p.bars} bars`, (ca + cb) / 2, top + 36, cb - ca - 6);
+      } else { g.font = '600 11px system-ui, sans-serif'; g.fillText(cb - ca > 80 ? `${p.name} · ${p.bars}` : p.name, (ca + cb) / 2, top + 19, cb - ca - 6); }
     }
     if (i) { g.strokeStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.moveTo(a, waveTop); g.lineTo(a, waveTop + waveH); g.stroke(); }
   });
-  // bar lines (and beat lines closer in) from rekordbox's beat grid, once they're far enough apart to see
-  const pxPerSec = (R - L) / span, beatSec = 60 / (d.bpm || 120);
+  // bar lines (beat lines closer in), from the track's own beat grid
+  const pxPerSec = (R - L) / (v.v1 - v.v0), beatSec = (60 / (d.bpm || 120)) * (o.r || 1);
   if (d.beats && beatSec * 4 * pxPerSec > 14) {
     const showBeats = beatSec * pxPerSec > 9;
     let bar = 0;
     d.beats.forEach((bt, i) => {
       const down = d.beat_in_bar[i] === 1;
       if (down) bar++;
-      if (bt < v.v0 || bt > v.v1 || (!down && !showBeats)) return;
-      const bx = x(bt);
+      const ts = map(bt);
+      if (ts < v.v0 || ts > v.v1 || (!down && !showBeats)) return;
+      const bx = x(ts);
       g.fillStyle = down ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.08)';
       g.fillRect(bx, waveTop, 1, waveH);
-      if (down && beatSec * 4 * pxPerSec > 34) { g.fillStyle = 'rgba(255,255,255,.4)'; g.font = '10px system-ui, sans-serif'; g.textAlign = 'left'; g.fillText(String(bar), bx + 3, waveTop + waveH - 6); }
+      if (down && beatSec * 4 * pxPerSec > 34) { g.fillStyle = 'rgba(255,255,255,.4)'; g.font = '10px system-ui, sans-serif'; g.textAlign = 'left'; g.fillText(String(bar), bx + 3, waveTop + waveH - 5); }
     });
   }
-  // waveform: rekordbox's overview (400 columns) for the whole track; its detailed one (150 a second) zoomed in
-  const base = waveTop + waveH - 4;
-  if (d.wave.length && d.wave.length * (span / len) >= (R - L) / 2.5 || !(d.detail || '').length) {
-    const n = d.wave.length, w = ((R - L) / n) * (len / span);
-    for (let i = 0; i < n; i++) {
-      const t = (i / n) * len;
-      if (t + len / n < v.v0 || t > v.v1) continue;
-      const h = (d.wave[i] / 31) * (waveH - 12), wh = (d.white[i] || 0) / 7, past = playing != null && t <= playing;
-      g.fillStyle = past ? `rgb(${120 + 135 * wh},${200 + 55 * wh},255)` : `rgb(${30 + 160 * wh},${110 + 120 * wh},${210 + 45 * wh})`;
-      g.fillRect(x(t), base - h, Math.max(1, w - 0.4), h);
-    }
-  } else {
-    if (!stDetail || stDetail.src !== d.detail) {
-      const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-      stDetail = { src: d.detail, h: Uint8Array.from(d.detail, ch => A.indexOf(ch)) };
-    }
-    const hs = stDetail.h, rate = d.detail_rate || 150;
-    const cols = Math.ceil(R - L), perCol = (span * rate) / cols;
-    for (let px = 0; px < cols; px++) {
-      const t0 = v.v0 + (px / cols) * span;
-      const i0 = Math.floor(t0 * rate), i1 = Math.max(i0 + 1, Math.floor(i0 + perCol));
-      let m = 0; for (let i = i0; i < i1 && i < hs.length; i++) if (hs[i] > m) m = hs[i];
-      const h = (m / 63) * (waveH - 12), past = playing != null && t0 <= playing;
-      g.fillStyle = past ? '#a5e4ff' : '#2b8fe0';
-      g.fillRect(L + px, base - h, perCol < 1 ? 1 : 0.9, h);
-    }
+  // waveform, mirrored round the middle like rekordbox: detailed (150 a second), else the 400-column overview
+  const H = stHeights(d), mid = waveTop + waveH / 2, half = waveH / 2 - 5, len = stLen(d);
+  g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(Math.max(L, x(map(0))), mid, Math.min(R, x(map(len))) - Math.max(L, x(map(0))), 1);
+  const cols = Math.ceil(R - L), span = v.v1 - v.v0;
+  for (let px = 0; px < cols; px++) {
+    const ts0 = v.v0 + (px / cols) * span, ts1 = v.v0 + ((px + 1) / cols) * span;
+    const t0 = unmap(ts0), t1 = unmap(ts1);
+    if (t1 < 0 || t0 > len) continue;
+    const i0 = Math.max(0, Math.floor(t0 * H.rate)), i1 = Math.max(i0 + 1, Math.floor(t1 * H.rate));
+    let m = 0; for (let i = i0; i < i1 && i < H.h.length; i++) if (H.h[i] > m) m = H.h[i];
+    const h = Math.max(0.5, (m / H.top) * half);
+    g.fillStyle = o.isSource ? (o.playing != null && ts0 <= o.playing ? '#a5e4ff' : '#2b8fe0') : o.colour;
+    g.fillRect(L + px, mid - h, 1, h * 2);
   }
+}
+function drawStructure() {
+  const c = $('stCanvas'), d = stData;
+  const H = (d ? stAxisY() : stSrcBottom()) + 26;
+  if (c.style.height !== `${H}px`) c.style.height = `${H}px`;
+  const W = c.clientWidth, dpr = window.devicePixelRatio || 1;
+  if (!W) return;
+  if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  if (!d) return;
+  const L = ST.L, R = W - ST.L, range = stRange();
+  const playing = stTime();
+  const v = stWindow(), span = v.v1 - v.v0;
+  if (playing != null && stRunning() && !stDrag && !stLaneDrag && span < range.b - range.a - 0.5 && (playing > v.v1 || playing < v.v0)) {
+    v.v0 = Math.max(range.a, Math.min(range.b - span, playing - span * 0.1)); v.v1 = v.v0 + span; stZoomLabel();
+  }
+  const x = t => L + ((t - v.v0) / span) * (R - L);
+  const axis = stAxisY();
+  g.save(); g.beginPath(); g.rect(L, 0, R - L, H); g.clip();
+  stDrawTrack(g, d, t => t, ST.stripTop, ST.stripH, ST.waveH, { x, v, L, R, playing, isSource: true, hover: stHover });
+  stLanes.forEach((l, i) => {
+    const top = stLaneTop(i);
+    // the lane's own band, and its name at the left of what's visible
+    g.fillStyle = 'rgba(255,255,255,.025)'; g.fillRect(L, top - 6, R - L, ST.laneStrip + 6 + ST.laneWave + 10);
+    stDrawTrack(g, l.d, t => l.off + t * l.r, top, ST.laneStrip, ST.laneWave, { x, v, L, R, playing, colour: l.colour, off: l.off, r: l.r });
+    if (l.muted) { g.fillStyle = 'rgba(11,11,22,.68)'; g.fillRect(L, top - 6, R - L, ST.laneStrip + 6 + ST.laneWave + 10); } // muted: faded
+    const sx = Math.max(L + 4, x(l.off) + 4);
+    g.font = '600 11px system-ui, sans-serif'; g.textAlign = 'left';
+    const label = `${l.t.artist} - ${l.t.title}`;
+    const wide = g.measureText(label).width;
+    g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(sx - 3, top + ST.laneStrip + 8, wide + 8, 16);
+    g.fillStyle = l.colour; g.fillText(label + (l.muted ? '  · muted' : ''), sx + 1, top + ST.laneStrip + 20);
+  });
   g.restore();
-  // time axis: a step that leaves room for the labels
+  // a snap guide while a stacked track is being moved
+  if (stLaneDrag && stLaneDrag.at != null && stLaneDrag.at >= v.v0 && stLaneDrag.at <= v.v1) {
+    const gx = x(stLaneDrag.at);
+    g.strokeStyle = '#facc15'; g.setLineDash([5, 4]); g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(gx, ST.stripTop); g.lineTo(gx, axis); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
+    g.font = '700 12px system-ui, sans-serif'; const txt = stLaneDrag.label || '';
+    const tw = g.measureText(txt).width, tx = Math.min(R - tw - 6, gx + 6);
+    g.fillStyle = 'rgba(0,0,0,.8)'; g.fillRect(tx - 4, stSrcBottom() + 1, tw + 8, 16);
+    g.fillStyle = '#fde68a'; g.textAlign = 'left'; g.fillText(txt, tx, stSrcBottom() + 13);
+  }
+  // time axis (timeline seconds; before the source starts shown as -m:ss)
   g.fillStyle = '#8a8aa3'; g.font = '11px system-ui, sans-serif'; g.textAlign = 'center';
+  const pxPerSec = (R - L) / span;
   const step = [1, 2, 5, 10, 15, 30, 60, 120].find(s => s * pxPerSec >= 70) || 300;
-  for (let t = Math.ceil(v.v0 / step) * step; t <= v.v1 + 1e-6; t += step) { const tx = x(t); g.fillRect(tx, axis, 1, 5); g.fillText(mmss(t), Math.min(R - 12, Math.max(L + 12, tx)), axis + 17); }
-  // the needle: a red line through the strip and waveform, a head on top, the time beside it
+  for (let t = Math.ceil(v.v0 / step) * step; t <= v.v1 + 1e-6; t += step) { const tx = x(t); g.fillRect(tx, axis, 1, 5); g.fillText(t < 0 ? `-${mmss(-t)}` : mmss(t), Math.min(R - 12, Math.max(L + 12, tx)), axis + 17); }
+  // the needle, through every lane: what's playing in each at this moment of the mix
   if (playing != null && playing >= v.v0 && playing <= v.v1) {
     const px = x(playing);
     g.shadowColor = 'rgba(239,68,68,.8)'; g.shadowBlur = 8;
-    g.fillStyle = '#ef4444'; g.fillRect(px - 1.5, stripTop - 2, 3, axis - stripTop + 2);
+    g.fillStyle = '#ef4444'; g.fillRect(px - 1.5, ST.stripTop - 2, 3, axis - ST.stripTop + 2);
     g.beginPath(); g.moveTo(px - 7, 0); g.lineTo(px + 7, 0); g.lineTo(px, 9); g.closePath(); g.fill();
     g.shadowBlur = 0;
     g.font = '700 12px system-ui, sans-serif'; g.textAlign = px > R - 40 ? 'right' : 'left';
-    g.fillStyle = '#fca5a5'; g.fillText(mmss(playing), px + (px > R - 40 ? -7 : 7), waveTop + 14);
+    g.fillStyle = '#fca5a5'; g.fillText(mmss(playing), px + (px > R - 40 ? -7 : 7), ST.stripTop + ST.stripH + 24);
   }
   if (playing != null) {
     const i = d.phrases.findIndex(p => playing >= p.start && playing < p.end);
     document.querySelectorAll('#stPhrases tr').forEach(r => r.classList.toggle('now', Number(r.dataset.sti) === i));
   }
 }
+
+// ---- Stacked tracks: snapping to the source's grid
+function stGridNear(arr, step, s) {
+  if (!arr.length) return Math.round(s / step) * step;
+  if (s <= arr[0]) return arr[0] - Math.round((arr[0] - s) / step) * step;
+  const last = arr[arr.length - 1];
+  if (s >= last) return last + Math.round((s - last) / step) * step;
+  let lo = 0, hi = arr.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (arr[m] <= s) lo = m; else hi = m; }
+  return s - arr[lo] <= arr[hi] - s ? arr[lo] : arr[hi];
+}
+function stBarAt(t) {
+  const down = stDownbeats(stData), bar = 240 / (stData.bpm || 120);
+  if (!down.length) return Math.floor(t / bar) + 1;
+  if (t < down[0]) return -Math.round((down[0] - t) / bar) + 1;
+  let n = 0; for (const x of down) { if (x <= t + 0.02) n++; else break; }
+  return t > down[down.length - 1] ? down.length + Math.round((t - down[down.length - 1]) / bar) : n;
+}
+function stPointLabel(t) {
+  const len = stLength(), bar = stBarAt(t);
+  if (t < -0.05) return `${Math.abs(bar - 1)} bars before the source starts`;
+  if (t > len + 0.05) return `${Math.round((t - len) / (240 / stData.bpm))} bars after the source ends`;
+  const i = stPhraseAt(t);
+  return `bar ${bar} of the source${i >= 0 ? ` · ${stData.phrases[i].name}${Math.abs(stData.phrases[i].start - t) < 0.3 ? ' starts' : ''}` : ''} · ${mmss(t)}`;
+}
+// A lane's offset snapped to the source: its first downbeat (or beat, or a phrase start) onto the source's
+function stSnapLane(l, off, mode) {
+  const d = l.d, A = stData, bpm = A.bpm || 120;
+  if (mode === 'off') return { off, at: null };
+  if (mode === 'phrase' && d.phrases.length && A.phrases.length) {
+    const aPts = [...A.phrases.map(p => p.start), stLength()];
+    let best = null;
+    for (const p of d.phrases) {
+      const s = off + p.start * l.r;
+      for (const ap of aPts) { const dl = ap - s; if (!best || Math.abs(dl) < Math.abs(best.dl)) best = { dl, at: ap }; }
+    }
+    return { off: off + best.dl, at: best.at };
+  }
+  const beatMode = mode === 'beat';
+  const bFirst = beatMode ? (d.beats[0] || 0) : (stDownbeats(d)[0] ?? d.beats[0] ?? 0);
+  const s = off + bFirst * l.r;
+  const t = stGridNear(beatMode ? (A.beats || []) : stDownbeats(A), beatMode ? 60 / bpm : 240 / bpm, s);
+  return { off: off + (t - s), at: t };
+}
+// Where a newly stacked track goes: its first phrase on the source's outro (else 32 bars before the end)
+function stDefaultOff(l) {
+  const A = stData, bar = 240 / (A.bpm || 120), len = stLength();
+  const outro = [...A.phrases].reverse().find((p, i, arr) => p.name === 'Outro' && (i === arr.length - 1 || arr[i - 1]?.name !== 'Outro'));
+  let firstOutro = null;
+  for (let i = A.phrases.length - 1; i >= 0 && A.phrases[i].name === 'Outro'; i--) firstOutro = A.phrases[i];
+  const target = (firstOutro || outro)?.start ?? Math.max(0, len - 32 * bar);
+  const anchor = l.d.phrases[0]?.start ?? stDownbeats(l.d)[0] ?? 0;
+  return stSnapLane(l, target - anchor * l.r, 'bar').off;
+}
+function stTempoRatio(dB) {
+  let r = (dB.bpm || 120) / (stData.bpm || 120);
+  while (r > 1.5) r /= 2;
+  while (r < 0.75) r *= 2;
+  return r;
+}
+function saveStack() {
+  const all = store('rt-stacks', {});
+  all[stUid] = stLanes.map(l => ({ uid: l.uid, off: Math.round(l.off * 1000) / 1000, ...(l.muted ? { muted: true } : {}) }));
+  if (!all[stUid].length) delete all[stUid];
+  save('rt-stacks', all);
+}
+async function addLane(uid, off, muted) {
+  const t = tracks.get(uid);
+  if (!t || !stData || uid === stUid || stLanes.some(l => l.uid === uid)) return false;
+  let d;
+  try { d = await api(`/api/structure?id=${encodeURIComponent(uid)}`); }
+  catch (e) { toast(`${t.artist} - ${t.title}: ${e.message}`, true); return false; }
+  const l = { uid, t, d, r: stTempoRatio(d), colour: ST_LANE_COLOURS[stLanes.length % ST_LANE_COLOURS.length], off: 0, muted: !!muted, audio: null };
+  l.off = off ?? stDefaultOff(l);
+  stLanes.push(l);
+  stView = null; // show the whole stack, including a tail past the end of the source
+  saveStack(); renderLanes(); stZoomLabel();
+  return true;
+}
+function removeLane(i) { stStopLanes(stLanes.slice(i, i + 1)); stLanes.splice(i, 1); stLanes.forEach((l, k) => { l.colour = ST_LANE_COLOURS[k % ST_LANE_COLOURS.length]; }); stView = null; saveStack(); renderLanes(); stZoomLabel(); }
+async function restoreStack(uid) {
+  stStopLanes(); stLanes = [];
+  for (const l of store('rt-stacks', {})[uid] || []) { if (stUid !== uid) return; await addLane(l.uid, l.off, l.muted); }
+}
+function renderLanes() {
+  const box = $('stLanes');
+  if (!stData) { box.innerHTML = ''; stLaneButtons(); return; }
+  const snapBtns = ['phrase', 'bar', 'beat', 'off'].map(m => `<button data-stsnap="${m}" class="${stSnap === m ? 'on' : ''}">${m === 'off' ? 'Off' : m[0].toUpperCase() + m.slice(1)}</button>`).join('');
+  box.innerHTML = `<div class="st-lanes-head"><b>Stacked under this track</b> <span class="help" style="margin:0">${stLanes.length ? 'drag a track along to line it up · Alt + drag moves freely' : 'right-click a globe in the Cloud ▸ Stack under the source'}</span>
+    <span style="margin-left:auto">Snap to the source's <span class="st-snap">${snapBtns}</span></span></div>` +
+    stLanes.map((l, i) => {
+      const pitch = (1 / l.r - 1) * 100, first = stDownbeats(l.d)[0] ?? 0, at = l.off + first * l.r;
+      return `<div class="st-lane"><i style="background:${l.colour}"></i><span class="nm">${esc(l.t.artist)} - ${esc(l.t.title)}</span>
+        <span class="num">${l.d.bpm} → ${stData.bpm} BPM <b style="color:${Math.abs(pitch) <= 3 ? 'var(--cyan)' : Math.abs(pitch) <= 8 ? 'var(--amber)' : '#f87171'}">${pitch >= 0 ? '+' : ''}${pitch.toFixed(1)}%</b> · ${esc(l.t.camelot || '?')}</span>
+        <span class="at">its bar 1 lands on ${esc(stPointLabel(at))}</span>
+        <button data-stmute="${i}" class="${l.muted ? 'muted' : ''}" title="${l.muted ? 'Muted: click to hear it again' : 'Mute it'}">${l.muted ? '🔇 Muted' : '🔊 Mute'}</button><button data-stmake="${i}" title="Make this the track on top">Make source</button><button data-stremove="${i}" title="Delete it from the stack">✕</button></div>`;
+    }).join('');
+  stLaneButtons();
+}
+// Mute / delete buttons on each stacked track's wave (right-hand end of its band)
+function stLaneButtons() {
+  let box = $('stLaneBtns');
+  if (!box) { box = document.createElement('div'); box.id = 'stLaneBtns'; $('stBox').appendChild(box); }
+  const top = $('stCanvas').offsetTop;
+  box.innerHTML = stData ? stLanes.map((l, i) => `<div class="st-lbtns" style="top:${top + stLaneTop(i) + ST.laneStrip + 6}px">
+    <button data-stmute="${i}" class="${l.muted ? 'muted' : ''}" title="${l.muted ? 'Muted: click to hear it again' : 'Mute it'}">${l.muted ? '🔇' : '🔊'}</button><button data-stremove="${i}" title="Delete it from the stack">✕</button></div>`).join('') : '';
+}
+function toggleMute(i) {
+  const l = stLanes[i]; if (!l) return;
+  l.muted = !l.muted; saveStack(); renderLanes(); stSyncLanes();
+}
+// The stacked tracks play along with the source, from where they're dropped, stretched to its tempo (key kept)
+// Timeline clock: the source's audio, or after it has ended (stacked tracks still playing) a clock of its own
+let stCarry = null, stCarryDone = false; // { t, at, paused }
+function stTime() {
+  if (stCarry) return stCarry.paused ? stCarry.t : stCarry.t + (performance.now() - stCarry.at) / 1000;
+  return playingId === stUid ? audio.currentTime : null;
+}
+function stRunning() { return stCarry ? !stCarry.paused : !!stData && playingId === stUid && !audio.paused && !audio.seeking; }
+function stStackEnd() { return Math.max(0, ...stLanes.filter(l => !l.muted).map(l => l.off + stLen(l.d) * l.r)); }
+function stStartCarry() {
+  if (stCarryDone || !stData || playingId !== stUid || stCarry) return false;
+  const end = stLength();
+  if (stStackEnd() <= end + 0.3) return false;
+  stCarry = { t: end, at: performance.now(), paused: false };
+  stSyncLanes();
+  return true;
+}
+function stCarryPause(on) {
+  if (!stCarry) return;
+  if (on && !stCarry.paused) stCarry = { t: stTime(), paused: true };
+  else if (!on && stCarry.paused) stCarry = { t: stCarry.t, at: performance.now(), paused: false };
+  stSyncLanes();
+}
+function stCarrySeek(t) { stCarry = { t, at: performance.now(), paused: stCarry?.paused ?? false }; if (stCarry.paused) stCarry = { t, paused: true }; stSyncLanes(); }
+// the stack has finished: now do what the end of the source would have done (Radio, the playlist's next track)
+function stFinishCarry() {
+  stCarry = null; stCarryDone = true; stSyncLanes();
+  audio.dispatchEvent(new Event('ended')); stCarryDone = false;
+}
+// jump anywhere on the timeline: inside the source plays it from there; past its end runs the clock
+function stGo(t) {
+  if (!stData) return;
+  if (t >= stLength() - 0.05 && stStackEnd() > stLength() + 0.3) {
+    if (!stCarry) { if (playingId !== stUid) playUid(stUid); audio.pause(); stCarry = { t, at: performance.now(), paused: false }; }
+    stCarrySeek(t); return;
+  }
+  if (stCarry) { stCarry = null; }
+  stSeek(Math.max(0, t));
+}
+function stStopLanes(lanes = stLanes) {
+  for (const l of lanes) if (l.audio) { l.audio.pause(); l.audio.removeAttribute('src'); l.audio.load(); l.audio = null; }
+}
+function stSyncLanes() {
+  if (stCarry && !stCarry.paused && stTime() >= stStackEnd()) return stFinishCarry();
+  const on = stRunning();
+  const t = stTime() ?? 0;
+  for (const l of stLanes) {
+    const lt = (t - l.off) / l.r, len = stLen(l.d);
+    const want = on && !l.muted && lt >= 0 && lt < len - 0.05;
+    if (!want) { if (l.audio && !l.audio.paused) l.audio.pause(); continue; }
+    if (!l.audio) {
+      const tr = tracks.get(l.uid);
+      if (!tr?.preview) continue;
+      l.audio = new Audio(tr.preview);
+      l.audio.preservesPitch = true; // like key lock: the tempo changes, the key doesn't
+      l.audio.preload = 'auto';
+    }
+    const a = l.audio;
+    a.volume = audio.volume; a.muted = audio.muted && !stCarry;
+    // keep it in step: jump when it's well out (after a seek, a drag or a slow start), otherwise chase the
+    // source by running up to 4 % faster / slower until it's back on the beat (no audible jumps)
+    const base = 1 / l.r, drift = a.currentTime - lt;
+    if (a.readyState >= 1 && Math.abs(drift) > 0.25) { a.currentTime = lt; a.playbackRate = base; }
+    else { const rate = Math.abs(drift) < 0.004 ? base : base * (1 - Math.max(-0.04, Math.min(0.04, drift * 0.8))); if (Math.abs(a.playbackRate - rate) > 1e-4) a.playbackRate = rate; }
+    if (a.paused) a.play().catch(() => {});
+  }
+}
+setInterval(stSyncLanes, 50);
+for (const ev of ['play', 'pause', 'seeked', 'seeking', 'ended', 'emptied']) audio.addEventListener(ev, stSyncLanes);
 function stPhraseAt(t) { return stData ? stData.phrases.findIndex(p => t >= p.start - 0.05 && t < p.end) : -1; }
 function stLength() { return stData ? (stData.duration || (stData.phrases.length ? stData.phrases[stData.phrases.length - 1].end : 0)) : 0; }
 function stTransport() {
-  const mine = playingId === stUid, t = mine ? audio.currentTime : 0, len = stLength();
-  const on = mine && !audio.paused;
+  const mine = playingId === stUid || !!stCarry, t = mine ? stTime() : 0, len = stCarry ? stStackEnd() : stLength();
+  const on = mine && stRunning();
   $('stPlayBtn').textContent = on ? '⏸' : '▶';
   $('stPlayBtn').classList.toggle('on', on);
   $('stTime').textContent = `${mmss(t)} / ${mmss(len)}`;
@@ -1872,76 +2124,147 @@ function stTransport() {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-st]');
   if (!b || !stUid || !stData) return;
-  const mine = playingId === stUid, t = mine ? audio.currentTime : 0, ph = stData.phrases;
+  const mine = playingId === stUid || !!stCarry, t = mine ? stTime() : 0, ph = stData.phrases;
   const i = stPhraseAt(t);
   const act = b.dataset.st;
   if (act === 'play') {
-    if (!mine) stSeek(0);
+    if (stCarry) stCarryPause(!stCarry.paused);
+    else if (!mine) stSeek(0);
     else if (audio.paused) audio.play().catch(() => {});
     else audio.pause();
-  } else if (act === 'stop') { if (mine) playUid(stUid); }
-  else if (act === 'start') stSeek(0);
-  else if (act === 'next') { const n = ph[i + 1] || null; if (n) stSeek(n.start); }
+  } else if (act === 'stop') { if (stCarry) { stCarry = null; playingId = null; stSyncLanes(); renderNow(); } else if (mine) playUid(stUid); }
+  else if (act === 'start') stGo(0);
+  else if (act === 'next') { const n = ph[i + 1] || null; if (n) stGo(n.start); }
   else if (act === 'prev') {
     // within the first 2 s of a phrase, the one before; otherwise the start of this one
     const back = i >= 0 && t - ph[i].start < 2 ? ph[i - 1] : ph[i];
-    stSeek(back ? back.start : 0);
+    stGo(back ? back.start : (stCarry ? ph[ph.length - 1]?.start ?? 0 : 0));
   }
   setTimeout(renderAll, 50);
 });
 $('stSeek').addEventListener('input', () => {
   if (!stUid) return;
   const t = Number($('stSeek').value);
-  if (playingId === stUid) audio.currentTime = t; else stSeek(t);
+  if (playingId === stUid && !stCarry && t < stLength()) audio.currentTime = t; else stGo(t);
 });
 function stAt(e) {
   const c = $('stCanvas'), d = stData, r = c.getBoundingClientRect();
   if (!d) return null;
-  const L = 14, R = r.width - 14, len = stLength() || 1, v = stWindow();
-  const t = Math.max(0, Math.min(len, v.v0 + ((e.clientX - r.left - L) / (R - L)) * (v.v1 - v.v0)));
-  const i = d.phrases.findIndex(p => t >= p.start && t < p.end);
-  return { t, i, inStrip: e.clientY - r.top < 60, x: e.clientX - r.left, y: e.clientY - r.top };
+  const L = ST.L, R = r.width - ST.L, v = stWindow(), y = e.clientY - r.top;
+  const t = v.v0 + ((e.clientX - r.left - L) / (R - L)) * (v.v1 - v.v0);
+  const lane = stLanes.findIndex((_, i) => y >= stLaneTop(i) - 6 && y <= stLaneBottom(i) + 6);
+  const i = lane < 0 ? d.phrases.findIndex(p => t >= p.start && t < p.end) : -1;
+  return { t, i, lane, inStrip: lane < 0 && y < ST.stripTop + ST.stripH + 4, inSource: lane < 0 && y <= stSrcBottom() + 4, x: e.clientX - r.left, y };
 }
 $('stCanvas').addEventListener('mousemove', e => {
+  const r = $('stCanvas').getBoundingClientRect();
+  if (stLaneDrag && e.buttons & 1) {
+    // sliding a stacked track: snapped to the source's grid unless Alt is held
+    const l = stLanes[stLaneDrag.i], v = stWindow();
+    const dt = ((e.clientX - stLaneDrag.x) / (r.width - 2 * ST.L)) * (v.v1 - v.v0);
+    if (Math.abs(e.clientX - stLaneDrag.x) > 3) stLaneDrag.moved = true;
+    if (stLaneDrag.moved) {
+      const snapped = stSnapLane(l, stLaneDrag.off0 + dt, e.altKey ? 'off' : stSnap);
+      l.off = snapped.off;
+      const first = stDownbeats(l.d)[0] ?? 0;
+      stLaneDrag.at = snapped.at ?? (l.off + first * l.r);
+      stLaneDrag.label = `${e.altKey || stSnap === 'off' ? 'free · ' : ''}${stPointLabel(stLaneDrag.at)}`;
+      $('stCanvas').style.cursor = 'grabbing';
+    }
+    $('stTip').style.display = 'none';
+    return;
+  }
   if (stDrag && e.buttons & 1) {
-    // dragging moves along the track
-    const r = $('stCanvas').getBoundingClientRect(), len = stLength() || 1, span = stDrag.v1 - stDrag.v0;
-    const dt = ((e.clientX - stDrag.x) / (r.width - 28)) * span;
+    // dragging the source (or empty space) moves along the timeline
+    const g = stRange(), span = stDrag.v1 - stDrag.v0;
+    const dt = ((e.clientX - stDrag.x) / (r.width - 2 * ST.L)) * span;
     if (Math.abs(e.clientX - stDrag.x) > 4) stDrag.moved = true;
-    if (stDrag.moved) { const v0 = Math.max(0, Math.min(len - span, stDrag.v0 - dt)); stView = { v0, v1: v0 + span }; stZoomLabel(); $('stCanvas').style.cursor = 'grabbing'; }
+    if (stDrag.moved) { const v0 = Math.max(g.a, Math.min(g.b - span, stDrag.v0 - dt)); stView = { v0, v1: v0 + span }; stZoomLabel(); $('stCanvas').style.cursor = 'grabbing'; }
     $('stTip').style.display = 'none';
     return;
   }
   const a = stAt(e), tip = $('stTip');
   if (!a) return;
   stHover = a.i >= 0 ? a.i : null;
-  const p = a.i >= 0 ? stData.phrases[a.i] : null;
-  tip.innerHTML = p ? `<b style="color:${phraseColour(p.name)}">${esc(p.name)}</b> ${mmss(p.start)}–${mmss(p.end)} · ${p.bars} bars${a.inStrip ? '' : ` · click: play from ${mmss(a.t)}`}` : mmss(a.t);
+  let html;
+  if (a.lane >= 0) {
+    const l = stLanes[a.lane], lt = (a.t - l.off) / l.r, p = l.d.phrases.find(q => lt >= q.start && lt < q.end);
+    html = `<b style="color:${l.colour}">${esc(l.t.title)}</b>${p ? ` · <b style="color:${phraseColour(p.name)}">${esc(p.name)}</b> (its ${mmss(lt)})` : ''} · drag to slide · right-click for more`;
+    $('stCanvas').style.cursor = 'grab';
+  } else {
+    const p = a.i >= 0 ? stData.phrases[a.i] : null;
+    html = p ? `<b style="color:${phraseColour(p.name)}">${esc(p.name)}</b> ${mmss(p.start)}–${mmss(p.end)} · ${p.bars} bars${a.inStrip ? '' : ` · click: play from ${mmss(a.t)}`}` : (a.t < 0 || a.t > stLength() ? (a.t < 0 ? `-${mmss(-a.t)}` : mmss(a.t)) : mmss(a.t));
+    $('stCanvas').style.cursor = '';
+  }
+  tip.innerHTML = html;
   tip.style.display = 'block';
   tip.style.left = `${Math.min(a.x + 12, $('stBox').clientWidth - tip.offsetWidth - 4)}px`;
   tip.style.top = `${Math.max(0, a.y - 34)}px`;
 });
 $('stCanvas').addEventListener('mouseleave', () => { stHover = null; $('stTip').style.display = 'none'; });
-$('stCanvas').addEventListener('mousedown', e => { if (e.button === 0 && stData) stDrag = { x: e.clientX, ...stWindow(), moved: false }; });
-window.addEventListener('mouseup', () => { setTimeout(() => { stDrag = null; }, 0); $('stCanvas').style.cursor = ''; });
+$('stCanvas').addEventListener('mousedown', e => {
+  if (e.button !== 0 || !stData) return;
+  const a = stAt(e);
+  if (a && a.lane >= 0) stLaneDrag = { i: a.lane, x: e.clientX, off0: stLanes[a.lane].off, moved: false, at: null };
+  else stDrag = { x: e.clientX, ...stWindow(), moved: false };
+});
+window.addEventListener('mouseup', () => {
+  if (stLaneDrag?.moved) { saveStack(); renderLanes(); stZoomLabel(); }
+  setTimeout(() => { stDrag = null; stLaneDrag = null; }, 0);
+  $('stCanvas').style.cursor = '';
+});
 // scroll: zoom in / out round the point under the pointer
 $('stCanvas').addEventListener('wheel', e => {
   if (!stData) return;
   e.preventDefault();
-  const r = $('stCanvas').getBoundingClientRect(), len = stLength() || 1, v = stWindow(), span = v.v1 - v.v0;
-  const f = Math.min(1, Math.max(0, (e.clientX - r.left - 14) / (r.width - 28)));
+  const r = $('stCanvas').getBoundingClientRect(), g = stRange(), v = stWindow(), span = v.v1 - v.v0;
+  const f = Math.min(1, Math.max(0, (e.clientX - r.left - ST.L) / (r.width - 2 * ST.L)));
   const at = v.v0 + f * span;
-  const next = Math.min(len, Math.max(4, span * Math.exp(e.deltaY * 0.0015)));
-  let v0 = at - f * next; v0 = Math.max(0, Math.min(len - next, v0));
+  const next = Math.min(g.b - g.a, Math.max(4, span * Math.exp(e.deltaY * 0.0015)));
+  let v0 = at - f * next; v0 = Math.max(g.a, Math.min(g.b - next, v0));
   stView = { v0, v1: v0 + next };
   stZoomLabel();
 }, { passive: false });
 $('stCanvas').addEventListener('click', e => {
-  if (stDrag?.moved) return; // the end of a drag, not a click
+  if (stDrag?.moved || stLaneDrag) return; // the end of a drag, or a stacked track
   const a = stAt(e);
-  if (!a || !stUid) return;
-  stSeek(a.inStrip && a.i >= 0 ? stData.phrases[a.i].start : a.t);
+  if (!a || !stUid || !a.inSource) return;
+  stGo(Math.max(0, a.inStrip && a.i >= 0 ? stData.phrases[a.i].start : (a.t > stLength() ? Math.min(a.t, stStackEnd()) : a.t)));
 });
+// right-click a stacked track: make it the source, or take it off
+$('stCanvas').addEventListener('contextmenu', e => {
+  const a = stAt(e);
+  if (!a || a.lane < 0) return;
+  e.preventDefault();
+  const l = stLanes[a.lane];
+  showMenu(e.clientX, e.clientY, [
+    { label: `${l.t.artist} - ${l.t.title}`, head: true },
+    { label: 'Make it the source (on top)', fn: () => loadStructure(l.uid) },
+    { label: 'Play it', fn: () => playUid(l.uid) },
+    { label: l.muted ? 'Unmute it' : 'Mute it', fn: () => toggleMute(a.lane) },
+    { label: 'Delete it from the stack', fn: () => removeLane(a.lane) },
+  ]);
+});
+document.addEventListener('click', e => {
+  const s = e.target.closest('[data-stsnap]'); if (s) { stSnap = s.dataset.stsnap; save('rt-st-snap', stSnap); renderLanes(); return; }
+  const m = e.target.closest('[data-stmake]'); if (m) { const l = stLanes[Number(m.dataset.stmake)]; if (l) loadStructure(l.uid); return; }
+  const mu = e.target.closest('[data-stmute]'); if (mu) { toggleMute(Number(mu.dataset.stmute)); return; }
+  const x = e.target.closest('[data-stremove]'); if (x) removeLane(Number(x.dataset.stremove));
+});
+// ---- A small right-click menu (Cloud globes, stacked tracks)
+function showMenu(x, y, items) {
+  let m = $('ctxMenu');
+  if (!m) { m = document.createElement('div'); m.id = 'ctxMenu'; document.body.appendChild(m); }
+  m.innerHTML = items.map((it, i) => it.head ? `<div class="h">${esc(it.label)}</div>` : `<button data-ctx="${i}" ${it.disabled ? 'disabled' : ''}>${esc(it.label)}</button>`).join('');
+  m.style.display = 'block';
+  m.style.left = `${Math.min(x, window.innerWidth - m.offsetWidth - 6)}px`;
+  m.style.top = `${Math.min(y, window.innerHeight - m.offsetHeight - 6)}px`;
+  m.onclick = ev => { const b = ev.target.closest('[data-ctx]'); if (!b) return; hideMenu(); items[Number(b.dataset.ctx)].fn?.(); };
+}
+function hideMenu() { const m = $('ctxMenu'); if (m) m.style.display = 'none'; }
+document.addEventListener('mousedown', e => { if (!e.target.closest('#ctxMenu')) hideMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideMenu(); });
+window.addEventListener('blur', hideMenu);
 document.addEventListener('click', e => { const r = e.target.closest('[data-stseek]'); if (r) stSeek(Number(r.dataset.stseek)); });
 $('stFind').addEventListener('change', () => {
   const q = $('stFind').value.trim().toLowerCase();
@@ -2004,18 +2327,50 @@ $('cloudSide').addEventListener('mouseover', e => {
   const t = id && cloud?.tracks().find(x => String(x.id) === id);
   cloud?.highlight(t ? t.id : null);
 });
+// right-click a track in the list: the same menu as right-clicking its globe
+$('cloudSide').addEventListener('contextmenu', e => {
+  const b = e.target.closest('li [data-cloudpick]');
+  if (!b) return;
+  const t = cloud?.tracks().find(x => String(x.id) === b.dataset.cloudpick);
+  if (!t) return;
+  e.preventDefault();
+  cloudMenu(t, e.clientX, e.clientY);
+});
 $('cloudSide').addEventListener('mouseleave', () => { if (cloudHover) { cloudHover = null; markCloudHover(false); cloud?.highlight(null); } });
+// Right-click a globe: stack it under the source in Structure (the selected globe, else Structure's track)
+function cloudMenu(t, x, y) {
+  const tr = tracks.get(t.id);
+  if (!tr) return;
+  const src = cloudPick?.uid ?? stUid, srcT = src && tracks.get(src);
+  const stacked = stLanes.some(l => l.uid === t.id) && src === stUid;
+  const items = [{ label: `${tr.artist} - ${tr.title}`, head: true }];
+  if (src && src !== t.id) items.push({ label: stacked ? 'Already stacked in Structure' : `Stack under “${srcT.title}” in Structure`, disabled: stacked, fn: () => stackUnder(t.id, src) });
+  items.push(
+    { label: src === t.id ? 'Open it in Structure' : 'Make it the Structure source', fn: () => { if (stUid !== t.id) loadStructure(t.id); showTab('structure'); } },
+    { label: 'Play it', fn: () => playUid(t.id) },
+    { label: 'Open Structure ▸', fn: () => showTab('structure') },
+  );
+  showMenu(x, y, items);
+}
+async function stackUnder(uid, src) {
+  if (src !== stUid) await loadStructure(src); // the selected globe becomes the source first
+  structFocus = null;
+  const ok = await addLane(uid);
+  const t = tracks.get(uid), s = tracks.get(src);
+  if (ok) toast(`Stacked “${t.title}” under “${s.title}” in Structure (${stLanes.length} stacked).`);
+}
 function startCloud() {
   if (!window.TrackCloud) { $('cloudSide').textContent = "The 3D view (cloud.js) didn't load."; return; }
   if (!cloud) cloud = new TrackCloud($('cloudBox'), {
     onSelect: (t, matches, fresh) => {
       cloudPick = t ? { uid: t.id, matches } : null;
-      if (t && t.id !== stUid) { structFocus = t.id; cloudFocus = null; }
+      if (t && t.id !== stUid && !stLanes.some(l => l.uid === t.id)) { structFocus = t.id; cloudFocus = null; }
       if (t && fresh && !quietSelect && $('cloudAuto').checked && playingId !== t.id) return playUid(t.id); // playUid redraws the panel
       renderCloudSide();
     },
     onDouble: t => { if (playingId !== t.id) playUid(t.id); },
     onHover: t => { cloudHover = t ? String(t.id) : null; markCloudHover(true); },
+    onContext: (t, x, y) => cloudMenu(t, x, y),
   });
   if (!cloudBeat && window.cloudBeatMeter) { cloudBeat = cloudBeatMeter(audio); cloud.setBeat(cloudBeat); }
   // Redraw only when the collection or the genre has changed
@@ -2330,6 +2685,7 @@ document.addEventListener('click', async e => {
 // ---- Clicks
 function playUid(uid) {
   const t = tracks.get(uid);
+  if (stCarry) { stCarry = null; stSyncLanes(); }
   if (playingId === t.uid) { audio.pause(); playingId = null; }
   else {
     audio.src = t.preview;
